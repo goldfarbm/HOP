@@ -1,0 +1,10 @@
+{% extends 'base.html' %}{% block title %}Sign in · HOP Administrator{% endblock %}{% block content %}
+<div class="heading"><div class="eyebrow">SIGN IN</div><h1>Welcome back</h1><p>Sign in to manage this production configuration.</p></div>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="card form-card"><input type="hidden" name="csrf" value="{{ csrf }}">
+<fieldset><div class="grid">
+<label>Username<input name="username" required maxlength="64" value="{{ values.username if values else '' }}" autofocus></label>
+<label>Password<input name="password" type="password" required maxlength="128"></label>
+</div>
+<div class="actions"><button type="submit">Sign in</button></div>
+</fieldset></form>{% endblock %}

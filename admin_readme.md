@@ -1,0 +1,133 @@
+# HOP Administrator — Phases 1–6
+
+A local web interface for project/user configuration and explicit production directory creation. It uses YAML files beside the source, with no database. The original `legacy_reference/hop` and `legacy_reference/core_fs.py` remain unchanged reference files.
+
+## Run
+
+From the HOP directory:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install --upgrade pip
+.venv/bin/pip install -e '.[test]'
+.venv/bin/hop-admin
+```
+
+Open [HOP Administrator](http://127.0.0.1:8765). The server binds to `127.0.0.1`; after the one-time first-run setup, every page requires a signed-in Administrator. Keep this as a local tool. Stop it with Ctrl+C. Debug mode is disabled.
+
+Python 3.9 or later is required. The current file lock uses POSIX `fcntl` (macOS/Linux). The source checkout and editable install are the supported deployment for this milestone. The tested dependency versions are recorded in `requirements-lock.txt`.
+
+Optional arguments:
+
+```sh
+.venv/bin/hop-admin --port 8766 --config-dir /tmp/hop-sandbox
+```
+
+The default configuration folder is resolved from the source location, not the current working directory. Starting the app from elsewhere still uses `<HOP>/config/`.
+
+## Workflows
+
+**Projects:** on macOS, **Browse…** beside Root directory opens a native folder dialog on the local Admin server’s desktop. Selection fills the absolute path; cancelling preserves the field. You can still type a path manually, including a directory to create later. Other platforms currently use manual entry.
+
+Choose Add project, enter name, permanent code, film/episodic type, and absolute root directory. The matching template supplies the layout. Customize its name, asset types, task names, naming patterns, padding, and directory entries. Check/uncheck optional directories; add/remove relative paths. The layout preview updates as fields change. Save stores configuration only. Once saved, select **Create directories** for filesystem preview and explicit application. Create the project scaffold first, then its production entities.
+
+Changing project type or resetting the template asks before replacing the current layout customizations. Each project owns its own layout snapshot, including the source template ID/revision. Shared render and texture definitions are represented once per layout and are mounted under `rndr/` and `textures/` by the provisioner. The preview labels these separate subtree definitions.
+
+Advanced layout JSON edits the same structured data; persisted configuration is YAML. The server validates either editing path. Invalid input retains the form for correction. Codes/usernames must begin with a lowercase letter and contain lowercase letters, numbers, underscores, or hyphens (up to 64 characters). These are initial validation rules, not legacy shell parsing.
+
+**Users:** enter a required username and display name, optional contact email and OS-account mapping, and a global role — User or Administrator; new users default to User. Username is permanent; changing the display name does not rename future workspace paths. A user can be created without a web password (shell-only); the password section on the user page sets or changes one later. User management is Admin-only; a signed-in user may still set or change their own password from their account page. An Administrator can also reset a forgotten password on any account, including their own.
+
+**Members:** open a project, choose its members page, and assign each active user a project role — Supervisor, Lead, or Artist — or no role. Saving replaces the project's membership list; an empty list removes all memberships. An Administrator or a Supervisor/Lead of that project manages it. Membership is configuration only; it does not change sign-in access. See [Roles and project membership](#roles-and-project-membership).
+
+**Archive:** open a record, select Archive, and confirm on the archive page. Records remain visible in the Archived tab as read-only; their codes/usernames stay reserved. Archival does not delete or modify production files. Restore and hard-delete controls are not part of Phase 1.
+
+**Templates:** inspect Film — Default and Episodic — Default, then use one to start a project. The starter templates are versioned built-in definitions. Project-specific customization is supported; editing the global starters in the web interface is not part of this milestone.
+
+## Sign-in and verified users
+
+Authentication is local password verification for this loopback tool; shell users keep their OS identity. No email or external identity service is involved.
+
+**First-run setup.** Until the session secret exists, `/` redirects to the setup form: username, display name, password, and confirm. It creates the first Administrator, signs that session in, and writes the session secret. Afterwards `/setup` returns 404, so the form cannot be used again for that configuration.
+
+**Signing in.** Enter username and password on the sign-in page. The form is CSRF-protected; sessions are HttpOnly, `SameSite=Strict` cookies. The sign-out button ends the session. Every page re-checks the session's user record and session epoch against the live configuration on each request, so archival, password changes, and revocations take effect immediately.
+
+**Password set, change, and reset** (on each user page; an account offers Set *or* Change, and an Administrator also sees Reset):
+
+- **Set a password** — for accounts without one (shell-only). Asks for new and confirm; no current password is required.
+- **Change password** — for accounts with one. Asks for current, new, and confirm. This is the only self-service path: a signed-in user may do it on their own account; reset is not available to non-Administrators.
+- **Reset password** — Administrator-only, for accounts whose owner cannot supply the current password. Asks for new and confirm; no current password is required. Available to an Administrator on any account, including their own; there is no self-service recovery (no email, tokens, or owner-initiated reset).
+- All three actions bump the account's session epoch, signing out every session for that user, and reset the failed-sign-in counter — a reset therefore un-locks a locked-out account immediately.
+
+**Lockout.** Five failed sign-ins lock the account for 15 minutes; the sign-in page shows the unlock time in UTC. After the window expires the failure count is preserved, so one more wrong password re-locks the account for another 15 minutes; only a successful sign-in resets the counter. Lockout is tracked only for accounts that have a password.
+
+**Session secret and recovery.** `config/session_secret.key` (64 hex characters, mode 600) signs session cookies. It appears only in that file — never in `state.yaml`, history snapshots, or logs.
+
+- To sign out every session while keeping accounts: replace the file with a fresh value, for example `python3 -c "import secrets;print(secrets.token_hex(32))"`, `chmod 600` it, and restart Admin.
+- If the file is missing, Admin falls back to first-run state: sign-in and every page redirect to `/setup`, which can create a new Administrator only while no active user exists. For an existing setup, regenerate the file or restore the configuration folder rather than deleting it.
+- A malformed file stops Admin at startup. Restore `session_secret.key` from your configuration-folder backup, or replace its contents with a fresh 64-hex value (for example `python3 -c "import secrets;print(secrets.token_hex(32))"` into the file, mode 600): this signs out every existing session, but sign-in itself still works. Do not delete the file while an active user exists — every page then redirects to /setup, and /setup refuses to create another Administrator.
+
+**Local control only.** This protects against casual use of a shared workstation, not a hostile local user: anyone who can read `config/` or the production roots can bypass or reset it.
+
+## Roles and project membership
+
+The Administrator role is global. Project access is granted per project with one of three project roles:
+
+| Role | Web | Shell (`hop`) |
+|---|---|---|
+| **Administrator** | Everything (unchanged) | All projects |
+| **Supervisor** (of a project) | View project; manage its members; preview + apply its provisioning | `hop` into that project |
+| **Lead** (of a project) | Same as Supervisor | `hop` into that project |
+| **Artist** (of a project) | View project (read-only) | `hop` into that project |
+| **User** (no assignment) | Sign in, no projects visible | No hop |
+
+Supervisor and Lead are identical in this milestone; the distinction is organizational and can diverge later without a schema change.
+
+- **Global role** lives on the user record (User or Administrator, chosen in the user form). New users default to User; the first-run bootstrap account is Administrator.
+- **Project roles** live in the project's `members` list, managed at `/projects/<id>/members` by an Administrator or a Supervisor/Lead of that project, from existing active users. Saving replaces the list.
+- A non-Administrator sees only the projects they belong to: the overview card, project listings, and project pages. Users management, project creation, project settings, and archival remain Admin-only.
+- Directory creation: any member can preview a plan; applying requires an Administrator or the project's Supervisor/Lead. Artists see the preview but not the apply form.
+- Every request re-checks the session's user record, epoch, and membership, so role changes, archival, and password resets take effect immediately.
+
+## Persistence and recovery
+
+`config/state.yaml` is created on the first successful save. It holds:
+
+- `schema_version`, global `revision`, and `updated_at`.
+- `projects`: records with identity, archive/timestamp metadata, approved project fields, a complete independent layout, and an optional `members` list of active users with project roles.
+- `users`: records with approved fields, global role (Administrator or User), and archive/timestamp metadata.
+
+One authoritative YAML snapshot avoids partial changes across separately stored user/project/layout files. Embedded layouts retain reusable subtree definitions. No production path is read or written during configuration operations.
+
+Every save takes a filesystem lock, reloads/validates the snapshot, checks the form revision, and atomically replaces the file. A stale form receives a conflict message instead of overwriting another edit. The previous snapshot is retained as `config/history/revision-NNNNNN.yaml`. The first save has no preceding snapshot. The UI does not auto-merge conflicts: reload before editing again. Browser forms expire after server restart and should also be reloaded.
+
+The lock file is `config/.write.lock`; it is not a database. YAML is loaded as data only; aliases, duplicate keys, unsupported schemas, unknown fields, invalid layouts, and duplicate identities are rejected. Writes use a temporary file in the same directory, file flush/fsync, and atomic replacement. Unexpected storage errors are reported without claiming success; reload to inspect state if a filesystem error occurred during commit.
+
+To recover from a bad manual edit, stop HOP, preserve the damaged `state.yaml` under a separate filename, copy a known-good history snapshot to `state.yaml`, and restart. Recovery restores the whole snapshot, including its earlier revision. History is retained indefinitely in this milestone; back up the entire configuration folder. Runtime configuration and history are excluded from source control by `.gitignore`.
+
+## Scope
+
+Implemented: local forms, templates/customization, preview, validation, YAML persistence, conflict handling, archives, snapshot history, explicit directory preview/creation through web, Python API, and CLI, verified-user sign-in with sessions, lockout, and per-user password set/change/reset, and per-project roles and membership. See [the directory creation guide](provisioning_readme.md).
+
+Deferred: per-asset permissions, group management, Supervisor/Lead divergence, Houdini Package authoring, and OS ownership changes. Houdini Packages remain the only permitted future custom-path mechanism; this app does not configure Houdini paths.
+
+## Verification
+
+```sh
+.venv/bin/python -m pytest -q
+```
+
+Tests use temporary folders and cover persistence/reload, no production writes, immutable/reserved identities, archival, layout validation/isolation, concurrent saves, failed commits, malformed YAML, browser form endpoints/CSRF, verified-user sign-in, lockout, session revocation, password set/change/reset, and per-project role guards, membership, and shell access gating.
+
+Interactive browser checks use an isolated configuration directory, not the user's actual `config/`. See `reports/phase1-verification.md` for the checked workflows, `reports/verified_user_verification.md` for the verified-user milestone, `reports/roles_verification.md` for the roles milestone, and `reports/password_reset_verification.md` for the password reset item.
+
+## Context exports (Phases 3 and 4)
+
+Project layouts now include an **Environment export mappings** editor for variable names, relative directories, and project, selected/shared workspace, episode, sequence, shot, asset-task, and shot-task contexts. Use `.` for a context root. Optional episode/sequence/task directory groups can be configured alongside the existing groups; new groups start empty. Rows can be reordered to control precedence within a context. Saving changes YAML only. Existing configurations without mappings use defaults. See the [resolution guide](resolution_readme.md) for mapping rules, Python usage, and the JSON CLI.
+
+## Literal environment settings (Phase 5)
+
+Project layouts now include **Literal environment settings** for exact variable/value pairs by context. Specific contexts override parent settings; later rows win within a context. Values are not expanded or executed. Identity/directory exports, shell controls, PATH, and Houdini configuration names are reserved. These settings apply on the next interactive hop, not when saved. See the [shell guide](shell_readme.md) for supported shells, setup, PATH ownership, and `hop leave`.
+
+## Adoption and compatibility
+
+See the [migration and recovery guide](migration_readme.md) for existing-project registration and the read-only `hop check PROJECT` audit. Navigation is implemented; see the [shell guide](shell_readme.md).

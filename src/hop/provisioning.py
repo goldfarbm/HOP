@@ -1,0 +1,270 @@
+"""Read-only directory plans and explicit, resumable application (POSIX)."""
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+import hashlib
+import json
+import os
+import re
+import stat
+from .config_repository import AdminService
+from .layouts import allowed_tasks
+from .models import ValidationError, ConflictError, slug
+
+KINDS = ('project', 'asset', 'workspace', 'episode', 'sequence', 'shot', 'asset_task', 'shot_task', 'task')
+
+@dataclass(frozen=True)
+class ProvisionRequest:
+    project_id: str
+    kind: str = 'project'
+    asset_type: str = ''
+    asset_number: str = ''
+    asset_name: str = ''
+    username: str = ''
+    episode: str = ''
+    sequence: str = ''
+    shot: str = ''
+    task: str = ''
+
+@dataclass
+class ProvisionPlan:
+    request: ProvisionRequest
+    revision: int
+    root: str
+    resolved_root: str
+    destination: str
+    paths: list
+    existing: list
+    conflicts: list
+    configuration_hash: str
+
+    def to_dict(self):
+        return asdict(self)
+
+@dataclass
+class ProvisionReport:
+    created: list = field(default_factory=list)
+    skipped: list = field(default_factory=list)
+    failed: list = field(default_factory=list)
+    unattempted: list = field(default_factory=list)
+
+    @property
+    def success(self):
+        return not self.failed
+
+    def to_dict(self):
+        return dict(success=self.success, **asdict(self))
+
+
+def numeric(value, width, label):
+    if not isinstance(value, str) or not re.fullmatch(r'[0-9]+', value):
+        raise ValidationError(label + ' must contain only numeric digits.')
+    if len(value) > width:
+        raise ValidationError(label + ' exceeds the configured padding width.')
+    return value.zfill(width)
+
+
+def resolve(path):
+    try:
+        return path.resolve()
+    except (OSError, RuntimeError) as exc:
+        raise ValidationError('Cannot resolve path: ' + str(path)) from exc
+
+
+def contained(path, anchor):
+    physical = resolve(path)
+    if physical != anchor and anchor not in physical.parents:
+        raise ValidationError('Path or symlink escapes project root: ' + str(path))
+    return physical
+
+
+def inspect(path, anchor):
+    contained(path, anchor)
+    # lstat distinguishes missing entries from dangling links and unreadable paths.
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return False
+    if stat.S_ISLNK(info.st_mode) and not path.exists():
+        raise ValidationError('Dangling symlink: ' + str(path))
+    if not path.is_dir():
+        raise ValidationError('A non-directory occupies the requested path: ' + str(path))
+    return True
+
+
+class Provisioner:
+    def __init__(self, repository):
+        self.repository = repository
+
+    def plan(self, request):
+        return self._plan(request, self.repository.read())
+
+    def _plan(self, request, state):
+        if request.kind not in KINDS:
+            raise ValidationError('Unknown directory request.')
+        project = next((p for p in state['projects'] if p['id'] == request.project_id), None)
+        if not project or project['status'] != 'active':
+            raise ValidationError('Select an active project.')
+        layout = project['layout']; patterns = layout['patterns']
+        root = Path(project['root']); anchor = resolve(root)
+        if root.is_symlink():
+            raise ValidationError('Project root itself must not be a symlink; configure its real directory instead.')
+        if anchor == Path(anchor.anchor):
+            raise ValidationError('The filesystem root cannot be a project root.')
+        disabled = set(layout['disabled_directories'])
+        conflicts = []
+        paths = set()
+        def enabled(group):
+            return [p for p in layout['directories'].get(group, []) if group + ':' + p not in disabled]
+        def add(path):
+            if path != root and root not in path.parents:
+                raise ValidationError('Requested path is outside project root.')
+            while True:
+                paths.add(path)
+                if path == root: break
+                path = path.parent
+        def subtree(base, group):
+            add(base)
+            for entry in enabled(group): add(base / entry)
+            for mount, shared in [('rndr','render'),('textures','textures')]:
+                if group not in ('workspace','shot') or (shared == 'textures' and group != 'workspace'):
+                    continue
+                if mount in enabled(group):
+                    for entry in enabled(shared): add(base / mount / entry)
+        scaffold = [root] + [root / p for p in enabled('project')]
+        if request.kind != 'project':
+            for path in scaffold:
+                try:
+                    if not inspect(path, anchor):
+                        conflicts.append('Create or repair the project scaffold first: ' + str(path))
+                except (ValidationError, OSError) as exc: conflicts.append(str(exc))
+        else:
+            # Do not manufacture missing mount points/ancestors outside the root.
+            if not root.parent.is_dir():
+                conflicts.append('Project root parent must already exist (check mounted storage): ' + str(root.parent))
+        values = {}
+        destination = root
+        if request.kind == 'project':
+            for path in scaffold: add(path)
+        elif request.kind in ('asset','workspace','asset_task'):
+            if request.asset_type not in layout['asset_types']:
+                raise ValidationError('Asset type must be configured for this project.')
+            number = numeric(request.asset_number, layout['padding']['asset'], 'Asset number')
+            name = slug(request.asset_name, 'Asset name')
+            values.update(asset_type=request.asset_type, asset_code=request.asset_type+number, asset_name=name)
+            asset = root / patterns['asset'].format(**values)
+            # Search the configured asset pattern with only the descriptive name variable.
+            glob_values = dict(values, asset_name='*')
+            glob_pattern = patterns['asset'].format(**glob_values)
+            search_base = root
+            for part in Path(glob_pattern).parts:
+                if '*' in part: break
+                search_base = search_base / part
+            try:
+                contained(search_base, anchor)
+                for candidate in root.glob(glob_pattern):
+                    contained(candidate, anchor)
+                    if candidate != asset:
+                        conflicts.append('Asset code already has another name: ' + str(candidate))
+            except (ValidationError, OSError) as exc: conflicts.append(str(exc))
+            if request.kind == 'asset':
+                destination = asset / patterns['workspace']
+            elif request.kind == 'asset_task':
+                if request.task not in allowed_tasks(layout, 'asset'):
+                    raise ValidationError('Task must be in the asset task list.')
+                if not inspect(asset, anchor):
+                    conflicts.append('Create the asset first: ' + str(asset))
+                destination = asset / patterns.get('asset_task', '{task}').format(task=request.task)
+            else:
+                if not any(u['username']==request.username and u['status']=='active' for u in state['users']):
+                    raise ValidationError('User workspace requires an active HOP user.')
+                try:
+                    if not inspect(asset / patterns['workspace'], anchor):
+                        conflicts.append('Create the asset and shared workspace first: ' + str(asset))
+                except (ValidationError, OSError) as exc: conflicts.append(str(exc))
+                destination = asset / patterns['user_workspace'].format(username=request.username)
+            if request.kind == 'asset_task': subtree(destination, 'asset_task')
+            else: subtree(destination, 'workspace')
+        else:
+            if request.kind == 'episode' and project['type'] != 'episodic':
+                raise ValidationError('Film projects do not have episodes.')
+            if project['type'] == 'episodic':
+                values['episode'] = numeric(request.episode, layout['padding']['episode'], 'Episode')
+            if request.kind != 'episode':
+                values['sequence'] = numeric(request.sequence, layout['padding']['sequence'], 'Sequence')
+            if request.kind in ('shot','task','shot_task'):
+                values['shot'] = numeric(request.shot, layout['padding']['shot'], 'Shot')
+            destination = root / patterns['episode' if request.kind=='episode' else 'sequence' if request.kind=='sequence' else 'shot'].format(**values)
+            if request.kind in ('task', 'shot_task'):
+                if request.task not in allowed_tasks(layout, 'shot'):
+                    raise ValidationError('Task must be in the shot task list.')
+                try:
+                    if not inspect(destination, anchor):
+                        conflicts.append('Create the shot first: ' + str(destination))
+                except (ValidationError, OSError) as exc: conflicts.append(str(exc))
+                destination = destination / patterns['task'].format(task=request.task)
+                subtree(destination, 'shot_task')
+            elif request.kind == 'shot': subtree(destination, 'shot')
+            else: subtree(destination, request.kind)
+        ordered = sorted(paths, key=lambda p:(len(p.parts),str(p)))
+        existing = []
+        for path in ordered:
+            try:
+                if inspect(path, anchor): existing.append(str(path))
+            except (ValidationError, OSError) as exc: conflicts.append(str(exc))
+        fingerprint = hashlib.sha256(json.dumps(state,sort_keys=True).encode()).hexdigest()
+        return ProvisionPlan(request,state['revision'],str(root),str(anchor),str(destination),
+                             [str(p) for p in ordered],existing,list(dict.fromkeys(conflicts)),fingerprint)
+
+    def apply(self, plan, actor=None):
+        """Rebuild from the request; never trust serialized caller-supplied paths.
+
+        When ``actor`` (a ``record_id, session_epoch`` pair) is supplied, the admin
+        is re-authorized inside the apply lock — permissions may have changed since
+        the preview was signed. Local CLI callers pass no actor (local-control).
+        """
+        with self.repository.lock():
+            if actor is not None:
+                AdminService(self.repository).authorize(*actor)
+            current = self._plan(plan.request, self.repository.read())
+            if (current.revision != plan.revision or current.configuration_hash != plan.configuration_hash
+                or current.resolved_root != plan.resolved_root or current.paths != plan.paths):
+                raise ConflictError('Configuration or root changed. Generate a new preview.')
+            if current.conflicts:
+                raise ConflictError('Creation blocked: ' + '; '.join(current.conflicts))
+            report = ProvisionReport()
+            anchor = Path(current.resolved_root)
+            for index, raw in enumerate(current.paths):
+                try:
+                    # Check lexical targets each time; operate using directory descriptors
+                    # with O_NOFOLLOW so a symlink swap cannot redirect mkdir.
+                    path = Path(raw)
+                    if resolve(Path(current.root)) != anchor:
+                        raise ValidationError('Project root changed during creation.')
+                    physical = contained(path, anchor)
+                    made = self._mkdir(physical)
+                    (report.created if made else report.skipped).append(raw)
+                except (OSError, ValidationError, RuntimeError) as exc:
+                    report.failed.append({'path':raw, 'error':str(exc)})
+                    report.unattempted = current.paths[index+1:]
+                    break
+            return report
+
+    @staticmethod
+    def _mkdir(path):
+        """Open existing canonical ancestors without following symlinks."""
+        flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+        fd = os.open(path.anchor, flags)
+        try:
+            for part in path.parent.parts[1:]:
+                next_fd = os.open(part, flags, dir_fd=fd)
+                os.close(fd); fd = next_fd
+            try:
+                os.mkdir(path.name, dir_fd=fd)  # default mode filtered by umask; no chmod/chown
+                return True
+            except FileExistsError:
+                info = os.stat(path.name, dir_fd=fd, follow_symlinks=False)
+                if not stat.S_ISDIR(info.st_mode):
+                    raise ValidationError('Path changed to a non-directory: ' + str(path))
+                return False
+        finally:
+            os.close(fd)

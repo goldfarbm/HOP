@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hop-admin"
+version = "0.1.0"
+description = "Local file-backed production configuration"
+requires-python = ">=3.9"
+dependencies = ["Flask>=3.0,<4", "PyYAML>=6,<7"]
+
+[project.optional-dependencies]
+test = ["pytest>=8,<9"]
+
+[project.scripts]
+hop = "hop.cli:main"
+hop-admin = "hop.admin.app:main"
+hop-create = "hop.provision_cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"hop" = ["shell/*.tcsh"]
+"hop.admin" = ["templates/*.html", "static/*.css", "static/*.js"]
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]

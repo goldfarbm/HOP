@@ -1,0 +1,12 @@
+{% extends 'base.html' %}{% block title %}First run · HOP Administrator{% endblock %}{% block content %}
+<div class="heading"><div class="eyebrow">FIRST RUN</div><h1>Create the administrator</h1><p>This one-time setup creates the first administrator account. After it completes, the sign-in form is the only way back in.</p></div>
+{% if error %}<div class="notice error" role="alert">{{ error }}</div>{% endif %}
+<form method="post" class="card form-card"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="revision" value="{{ revision }}">
+<fieldset><div class="grid">
+<label>Username<input name="username" required pattern="[a-z][a-z0-9_-]*" maxlength="64" value="{{ values.username if values else '' }}" autofocus><small>Lowercase letters, then letters, numbers, _ or -.</small></label>
+<label>Display name<input name="display_name" required maxlength="120" value="{{ values.display_name if values else '' }}"></label>
+<label>Password<input name="password" type="password" required maxlength="128"><small>Stored locally as a scrypt hash, never in plain text.</small></label>
+<label>Confirm password<input name="confirm" type="password" required maxlength="128"></label>
+</div>
+<div class="actions"><button type="submit">Create administrator</button></div>
+</fieldset></form>{% endblock %}
