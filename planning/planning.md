@@ -113,6 +113,28 @@ Checklist (all complete October 6, 2026):
 
 Evidence: [password reset verification](../reports/password_reset_verification.md).
 
+## Deployment verification milestone implementation decisions
+
+Completed October 6, 2026 per [`deployment_verification_plan.md`](deployment_verification_plan.md) (owner decisions #1–#17, plus the post-approval instruction that `legacy_reference/` not be committed). Steps 1–2 are code/configuration steps with commits; steps 3–4 are live drills against scratch configurations (no repository changes); step 5 is the documentation set.
+
+- **Targets (decision #1):** WSL3+ (Ubuntu-based WSL), Ubuntu 24+ and similar distros, macOS. Windows is a host only (WSL), not a supported runtime. One OS account runs the server (#4); one user per machine (#6); one Administrator at a time (#7).
+- **Git repository (Step 1, commit `b65b82a`):** `git init` (branch `main`) and an initial commit of the clean tree (74 files). `.gitignore` tidied: stray artifacts `nul`, `pip_out.txt`, `pip_show.txt` and `legacy_reference/` are ignored, not deleted. **Self-decided, flagged:** repo-local commit identity `HOP Developer <hop@localhost>` — no machine git identity was configured for this work.
+- **Port behavior (Step 2, commit `cb7f0bc`):** `hop-admin` now pre-binds the loopback port before serving. A taken port exits non-zero with a diagnostic naming the port and suggesting `hop-admin --port 8766` (default + 1) — a suggestion, not an auto-pick. `DEFAULT_PORT` remains 8765; loopback binding unchanged. New `tests/test_port.py` (default port, taken port, free port serves); suite 195/195.
+- **Fresh-install drill (Step 3):** clean venv from `requirements-lock.txt` + editable install on Ubuntu 26.04.1 (WSL2), Python 3.14.4; **195 passed in 51.75s** in the fresh venv; server on goal port 8765 with an external config directory; loopback guard verified; full web flow (first-run setup → artist user → project → membership → directory preview/apply with production tree created); bash/zsh/tcsh navigation via per-user rc-sourced wrappers (#13); `HOP_CONFIG_DIR` honored (#9). Findings documented, not code defects: the Ubuntu `python3-venv`/`ensurepip` split (prerequisite `sudo apt install python3-venv` plus the `--without-pip`/`get-pip.py` fallback documented — **self-decided, flagged**), the "Configured directory missing; export omitted" diagnostics (expected by design in `resolution.py`), and the OS-account-mapping fallback notice (#8 deferred). macOS evidence (Python 3.9.6, macOS 26.6.2) carries over documented, not re-run this WSL-only session.
+- **Recovery drills (Step 4):** (a) corrupted `state.yaml` restored from `history/revision-NNNNNN.yaml` — sign-in failed closed (400) while the config was damaged, and the whole-snapshot restore rolled back post-snapshot changes as designed (#12); (b) offline last-resort sole-Administrator recovery after lockout: fresh `hash_password` credential into `state.yaml`, `session_epoch` +1, lockout cleared, state re-validated, no revision bump — mirroring `AdminService.reset_password` exactly, old password refused, new password signs in (#17). No repository code changed in Step 4; suite stayed 195/195.
+- **Documentation (Step 5):** `readme.md` gains a Deployment section and its stale "future work" lines are corrected; `admin_readme.md` gains the backup/restore/last-resort recovery procedures; `admin_how_to.md` and `user_how_to.md` provide example steps for all Admin and all user actions; this section and [the report](../reports/deployment_verification.md) carry the decisions, per-step evidence, environment record, out-of-scope list, and flagged self-decisions.
+- **Deferred (carried forward):** `system_username` OS-account mapping (#8), upgrade/rollout over existing configuration (#11), multi-user and concurrent-admin scenarios (#6/#7), Houdini/DCC hosting and network shares (#15), autostart implementation (#3 — documented optional).
+
+Checklist (all complete October 6, 2026):
+
+- [x] Step 1 — git repository + initial commit; suite green; commit.
+- [x] Step 2 — taken-port diagnostic + tests; suite green (195/195); commit.
+- [x] Step 3 — fresh-install drill on WSL/Ubuntu 26.04.1; 195/195 in a clean venv; reported.
+- [x] Step 4 — restore-from-snapshot and offline sole-Admin recovery drills; reported.
+- [x] Step 5 — documentation set, this section, and the report; suite re-run green.
+
+Evidence: [deployment verification](../reports/deployment_verification.md).
+
 ## Objective
 
 Build a reusable Python library that resolves production contexts, discovers relevant directories, describes their working environment, and creates production directory structures through an explicit provisioning API. Expose it through a small CLI and explicit shell integration so the same logic can serve interactive shells, Python tools, DCC integrations, and automation.

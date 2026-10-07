@@ -102,7 +102,59 @@ Every save takes a filesystem lock, reloads/validates the snapshot, checks the f
 
 The lock file is `config/.write.lock`; it is not a database. YAML is loaded as data only; aliases, duplicate keys, unsupported schemas, unknown fields, invalid layouts, and duplicate identities are rejected. Writes use a temporary file in the same directory, file flush/fsync, and atomic replacement. Unexpected storage errors are reported without claiming success; reload to inspect state if a filesystem error occurred during commit.
 
-To recover from a bad manual edit, stop HOP, preserve the damaged `state.yaml` under a separate filename, copy a known-good history snapshot to `state.yaml`, and restart. Recovery restores the whole snapshot, including its earlier revision. History is retained indefinitely in this milestone; back up the entire configuration folder. Runtime configuration and history are excluded from source control by `.gitignore`.
+Recovery is an Administrator task — see [Backup and recovery (Administrator tasks)](#backup-and-recovery-administrator-tasks) below. History is retained indefinitely in this milestone. Runtime configuration and history are excluded from source control by `.gitignore`.
+
+## Backup and recovery (Administrator tasks)
+
+Backup and recovery are Administrator tasks performed on the machine; none of them is a web action. Both recovery procedures were drilled end-to-end in the [deployment verification](reports/deployment_verification.md) (Step 4).
+
+**Backup.** Back up the *entire configuration folder* — `state.yaml`, `history/` (all replaced snapshots), `session_secret.key`, and `.write.lock` — to storage off the machine, for example:
+
+```sh
+cp -a config /backup/hop-config-$(date +%F)
+```
+
+Backing up only `state.yaml` loses history; losing `session_secret.key` signs out every session and can strand the setup form. Repeat after any significant change set (new project, membership change, password reset). Frequency is Administrator policy, not a tool setting.
+
+**Restore from a history snapshot** — for a corrupted or bad `state.yaml` (Administrator):
+
+1. Stop HOP.
+2. Preserve the damaged file: `mv config/state.yaml config/state.yaml.pre-corruption`.
+3. Choose the newest acceptable snapshot. `history/revision-NNNNNN.yaml` names the *replaced* state; the live `state.yaml` holds the current revision and is not in `history/` until it is next replaced.
+4. Copy it over: `cp config/history/revision-NNNNNN.yaml config/state.yaml`.
+5. Restart, sign in, and verify the restored revision and that users/projects are intact. Restoration is a whole snapshot: anything saved after that snapshot is rolled back.
+
+**Last-resort offline sole-Administrator recovery** — the sole Administrator cannot sign in (forgotten password or lockout) and no second Administrator exists (Administrator):
+
+1. Stop HOP.
+2. Rewrite the Administrator's credential record directly in `state.yaml`, mirroring `AdminService.reset_password` exactly: fresh scrypt credential, `session_epoch` +1 (revokes every session), lockout cleared, `updated_at` stamped, state re-validated. Use the installation's Python:
+
+```python
+# Adjust the path, username, and password before running.
+import os, tempfile
+from datetime import datetime, timezone
+import yaml
+from hop.credentials import hash_password, new_lockout
+from hop.config_repository import validate_state
+
+path = 'config/state.yaml'
+with open(path) as f:
+    state = yaml.safe_load(f)
+record = next(u for u in state['users'] if u['username'] == 'admin')
+record['credentials'] = hash_password('NEW-PASSWORD')
+record['session_epoch'] = int(record.get('session_epoch', 0)) + 1
+record['lockout'] = new_lockout()
+record['updated_at'] = datetime.now(timezone.utc).isoformat()
+validate_state(state)
+fd, tmp = tempfile.mkstemp(dir=os.path.dirname(os.path.abspath(path)))
+with os.fdopen(fd, 'w') as f:
+    yaml.safe_dump(state, f, sort_keys=False)
+os.replace(tmp, path)
+```
+
+3. Restart and sign in with the new password. The old password is refused and the lockout is gone. The revision is unchanged — credential surgery is not a new save.
+
+**Session-secret operations** (sign out every session, or a malformed/missing key) remain as described under [Sign-in and verified users](#sign-in-and-verified-users).
 
 ## Scope
 
@@ -118,7 +170,7 @@ Deferred: per-asset permissions, group management, Supervisor/Lead divergence, H
 
 Tests use temporary folders and cover persistence/reload, no production writes, immutable/reserved identities, archival, layout validation/isolation, concurrent saves, failed commits, malformed YAML, browser form endpoints/CSRF, verified-user sign-in, lockout, session revocation, password set/change/reset, and per-project role guards, membership, and shell access gating.
 
-Interactive browser checks use an isolated configuration directory, not the user's actual `config/`. See `reports/phase1-verification.md` for the checked workflows, `reports/verified_user_verification.md` for the verified-user milestone, `reports/roles_verification.md` for the roles milestone, and `reports/password_reset_verification.md` for the password reset item.
+Interactive browser checks use an isolated configuration directory, not the user's actual `config/`. See `reports/phase1-verification.md` for the checked workflows, `reports/verified_user_verification.md` for the verified-user milestone, `reports/roles_verification.md` for the roles milestone, and `reports/password_reset_verification.md` for the password reset item, and `reports/deployment_verification.md` for the deployment verification.
 
 ## Context exports (Phases 3 and 4)
 
