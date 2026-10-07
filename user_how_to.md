@@ -26,6 +26,14 @@ Examples use a film project with code `demo` (add `--episode 1` for episodic pro
 
 What a non-Admin can do in the web interface: see the projects they belong to (overview and project pages), preview directory creation, and — if they are Supervisor/Lead of that project — manage its membership and apply directory creation. Creating users or projects, archival, password reset, and backup are Admin-only — see [admin_how_to.md](admin_how_to.md).
 
+## Your OS-account mapping (set by your Admin)
+
+Your account has an optional **OS-account mapping**: the OS login name your Admin ties to your HOP account on a machine. It is not a password, and you cannot set or change it — an Admin does.
+
+- When you run `hop` as the OS account that matches your mapping (exactly, case-sensitive), HOP selects **your** workspace instead of the shared one.
+- With no mapping — or no unique match for your OS login — `hop` uses the **shared workspace** and prints: `No unique active OS-account mapping; shared workspace fallback is available.` That is configuration state, not an error; your shell still works.
+- The mapping only chooses the workspace; it grants no project access and changes no file ownership.
+
 ## Shell: enter a project context
 
 ```sh

@@ -88,6 +88,20 @@ Supervisor and Lead are identical in this milestone; the distinction is organiza
 - Directory creation: any member can preview a plan; applying requires an Administrator or the project's Supervisor/Lead. Artists see the preview but not the apply form.
 - Every request re-checks the session's user record, epoch, and membership, so role changes, archival, and password resets take effect immediately.
 
+## OS-account mapping
+
+A user record has an optional **System username** field — the OS-account mapping. It ties a HOP account to the login name of the OS account that runs `hop` on a machine, so that when a caller's OS login matches exactly one active user's mapping, `hop` selects **that user's workspace** instead of the shared one. This is the mapping happy path; the shell identity order is unchanged (explicit `--username` first, then a unique active mapping, then the shared-workspace fallback).
+
+Rules:
+
+- **Unique across active users.** Saving a second *active* user with an already-mapped, non-empty `system_username` is a hard error that names the holder: `System username is already mapped to active user '<holder>'; unmap it there first or choose another account.` Uniqueness is among *active* users only — archiving a user releases its mapping, so a mapping can be reassigned after archive. Empty values are unconstrained (any number of users may be unmapped), and re-saving a user to its own existing value is always allowed.
+- **Case-sensitive** (POSIX semantics). A mapping of `goldfarb` does not match a caller `Goldfarb`; the miss degrades to the shared workspace with a diagnostic instead of a silent near-match.
+- **No OS-account existence check.** HOP never checks whether the mapped name is a real account: the server's account table knows nothing about the client machine where `hop` runs. The rule is that the mapping must equal the OS login name on the machine where `hop` runs.
+- **Workspace selection only.** Mapping chooses the workspace a resolution uses (selected vs shared). It grants no project access, sets no permissions, and never changes ownership — `chown`/group policy remains deferred (this milestone's decision #4).
+- **Legacy ambiguity degrades, it does not fail.** A configuration created before the save-time rule may already carry a duplicate mapping. Such a config still loads and runs; the affected caller simply falls back to the shared workspace with a `user_mapping_missing`/`user_mapping_ambiguous` diagnostic (the same notice a user may see in the shell). The save-time rule only prevents *creating* new ambiguity through the Admin UI; it does not reject a legacy file.
+
+The help text under a user's **System username** field states these rules in the form. For the signed-in user's point of view, see [user_how_to.md](user_how_to.md).
+
 ## Persistence and recovery
 
 `config/state.yaml` is created on the first successful save. It holds:
@@ -155,6 +169,27 @@ os.replace(tmp, path)
 3. Restart and sign in with the new password. The old password is refused and the lockout is gone. The revision is unchanged — credential surgery is not a new save.
 
 **Session-secret operations** (sign out every session, or a malformed/missing key) remain as described under [Sign-in and verified users](#sign-in-and-verified-users).
+
+## Upgrading HOP
+
+Upgrading an existing configuration to a newer HOP build is an Administrator machine task. The configuration format is forward-compatible — older files (schema v1/v2) load and work under current code — so an upgrade is a source-and-dependency update, not a data migration. There is no `hop` command for it; the procedure is manual.
+
+1. **Back up first.** Back up the *entire configuration folder* (see [Backup and recovery](#backup-and-recovery-administrator-tasks)). This is the only supported way to go back.
+2. **Stop the server** (Ctrl+C, or stop the autostart unit).
+3. **Update the source** — `git pull` on the checkout, or replace the tree with the new version.
+4. **Update the dependencies** in the same virtual environment:
+
+   ```sh
+   .venv/bin/python -m pip install --upgrade pip
+   .venv/bin/pip install -r requirements-lock.txt
+   .venv/bin/pip install -e .
+   ```
+
+   The editable reinstall re-binds `hop`/`hop-admin` to this installation's Python. If the checkout or venv moved, regenerate the shell wrappers (`hop init bash|zsh|tcsh`).
+5. **Start and verify.** Run `hop-admin`, then confirm: web sign-in works, `hop projects` lists the projects, `hop check <project>` is clean, one navigation (`hop <project>` then `hop leave`) applies and restores, and the version output matches the new build.
+6. **Record it.** Note the date, version, and the configuration's resulting `schema_version` and `revision`. The version never decreases; the first write over a legacy file bumps it forward and snapshots the prior state to `config/history/`.
+
+**Downgrade.** Stop the server, copy the backed-up configuration folder back over `config/`, and restart. Older builds hard-reject newer schemas with `Unsupported configuration schema version`, so an old binary pointed at a file saved by a newer one fails closed rather than corrupting data; the backup is the only supported way back.
 
 ## Scope
 

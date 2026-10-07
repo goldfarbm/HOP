@@ -135,6 +135,26 @@ Checklist (all complete October 6, 2026):
 
 Evidence: [deployment verification](../reports/deployment_verification.md).
 
+## Production hardening milestone implementation decisions
+
+Completed October 7, 2026 (owner-local; WSL clock reads UTC 2026-10-07) per [`production_hardening_plan.md`](production_hardening_plan.md) (owner decisions #1–#9). Steps 1–2 are code/tests with commits; step 3 is a live WSL drill (no repository changes); steps 4–5 are the documentation set and the report. This milestone completes the two items the deployment milestone deferred — the `system_username` OS-account mapping (deployment #8) and the upgrade/rollout path (deployment #11).
+
+- **Save-time uniqueness (Step 1, commit `e4faedc`):** `AdminService.save()` now rejects a second *active* user claiming an already-mapped non-empty `system_username`, naming the holder: `System username is already mapped to active user '<holder>'; unmap it there first or choose another account.` Active-only (archiving releases the mapping, so it can be reassigned after archive), empty unconstrained, re-save to own value allowed (the `record_id` exclusion). The rule lives in the service `save` path (not `validate_state`), so a legacy configuration that already carries ambiguity still loads and degrades with its runtime diagnostic. `user.html` gains a one-line help note under the field; `tests/test_resolution.py`'s ambiguous pair is now created with a direct state edit under the repository lock (the same offline-edit seam the recovery procedure uses) rather than `admin.save`; a new `tests/test_admin.py` test covers uniqueness, self-resave, archive-releases, and empty-OK. Suite **196 passed** (195 baseline + 1).
+- **Upgrade/rollout compatibility (Step 2, commit `d443fe9`):** new `tests/test_upgrade.py` (5 tests) proves "old file, new code" — v1 loads and resolves via explicit `--username` with web sign-in still closed (shell-only); v2 loads, authenticates, and resolves by mapped `system_username` (the never-drilled happy path), with case-sensitive matching (`OSLogin` → `user_mapping_missing`); the forward bump v1 → `set_password` → v2 → membership → v3 lands exactly; v4 is rejected (`Unsupported configuration schema version`) with the file left in place for backup-restore; the first save over a legacy file snapshots the prior state to `history/revision-000000.yaml` before the new state lands. Suite **201 passed** (195 baseline + 6 new).
+- **Live drills (Step 3, WSL, no repository changes):** (a) mapping happy path — a unique active mapping selects the user workspace with no diagnostic; an unmapped caller degrades to the shared workspace with the documented diagnostic; a duplicate mapping through the Admin flow is rejected with the Step 1 error. (b) forward-migration drill — v1 scratch state (shell-only user, `--username` navigation) → `set_password` (v2, web sign-in verified) → membership (v3), with `hop check` clean and one navigation in bash, zsh, and the full tcsh, suite green at each boundary.
+- **tcsh (Step 3):** the C-family navigation path was verified under a full tcsh — `/usr/bin/tcsh`, tcsh 6.24.13 (Astron, 2024-06-12): `hop init tcsh`, ENTER, and LEAVE all green, exit 0. **Self-decided, flagged:** the `bsd-csh` binary also present in the environment cannot drive the wrapper (its `source` takes a single argument and cannot feed `driver.tcsh` the Python path and `\!*`); the full tcsh was present on the drill host and is the C-shell this milestone uses.
+- **Documentation (Step 4):** `admin_readme.md` gains **OS-account mapping** and **Upgrading HOP**; `admin_how_to.md` gains set/clear/reassign mapping steps and the end-to-end upgrade procedure; `user_how_to.md` gains a short "your OS-account mapping" section; `.gitignore` gains the stray artifact `1` (ignored, not deleted — the repository's existing pattern); this section and the report carry the decisions, per-step evidence, environment record, out-of-scope list, and flagged self-decisions.
+
+Checklist (all complete October 7, 2026):
+
+- [x] Step 1 — save-time `system_username` uniqueness + form help + tests; suite green (196); commit `e4faedc`.
+- [x] Step 2 — `tests/test_upgrade.py` (5 tests); suite green (201); commit `d443fe9`.
+- [x] Step 3 — mapping happy path + forward-migration drills (bash/zsh/full tcsh) under WSL; reported.
+- [x] Step 4 — documentation set (this section + admin/user guides + readmes).
+- [x] Step 5 — [the report](../reports/production_hardening_verification.md) + final suite re-run (201 passed).
+
+Evidence: [production hardening verification](../reports/production_hardening_verification.md).
+
 ## Objective
 
 Build a reusable Python library that resolves production contexts, discovers relevant directories, describes their working environment, and creates production directory structures through an explicit provisioning API. Expose it through a small CLI and explicit shell integration so the same logic can serve interactive shells, Python tools, DCC integrations, and automation.

@@ -49,6 +49,14 @@ Optional login autostart (documented optional; not implemented by HOP): a system
 2. Change display name, email, OS-account mapping, or role. The username cannot be changed.
 3. Save.
 
+### Set / clear / reassign the OS-account mapping
+
+The **System username** field is the OS-account mapping (the OS login name on the machine where `hop` runs). See [Administrator guide — OS-account mapping](admin_readme.md#os-account-mapping) for the rules.
+
+1. **Set** — open `/users/<id>`, enter the exact OS login name in **System username**, save. Case-sensitive; unique across active users.
+2. **Clear** — open `/users/<id>`, blank out **System username**, save. The user then resolves to the shared workspace.
+3. **Reassign** — clear it on the current holder (step 2), then set it on the new user (step 1). Saving the same value on a second active user is rejected: `System username is already mapped to active user '<holder>'; unmap it there first or choose another account.` Clear it there (or archive that user) first.
+
 ### Set a password (account has none)
 
 On `/users/<id>`, in the password section: new password + confirm, then submit.
@@ -159,6 +167,17 @@ os.replace(tmp, path)
 
 - Sign out every session while keeping accounts: replace `config/session_secret.key` with a fresh 64-hex value (`python3 -c "import secrets;print(secrets.token_hex(32))"`), `chmod 600` it, and restart.
 - Missing or malformed file: restore it from your configuration-folder backup, or replace its contents with a fresh 64-hex value (this signs out every session; sign-in itself still works).
+
+## Upgrade HOP (machine task)
+
+1. Back up the whole configuration folder: `cp -a config /backup/hop-config-$(date +%F)`.
+2. Stop the server (Ctrl+C).
+3. Update the source: `git pull` (or replace the tree).
+4. In the venv: `.venv/bin/python -m pip install --upgrade pip && .venv/bin/pip install -r requirements-lock.txt && .venv/bin/pip install -e .` (re-binds `hop`/`hop-admin`; regenerate shell wrappers if the checkout/venv moved).
+5. Start `hop-admin`; verify web sign-in, `hop projects`, `hop check <project>`, one `hop <project>`/`hop leave`, and the version output.
+6. Note the date, version, and `schema_version`/`revision` (version never decreases).
+
+**Downgrade:** stop the server, copy the backup back over `config/`, and restart. Older builds reject newer schemas (`Unsupported configuration schema version`); the backup is the only supported way back. Details: [Administrator guide — Upgrading HOP](admin_readme.md#upgrading-hop).
 
 ## Boundaries
 
