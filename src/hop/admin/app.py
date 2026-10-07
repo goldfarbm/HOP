@@ -1,7 +1,10 @@
 """Loopback-only web application for Phase 1 configuration."""
 import argparse
+import errno
 import json
 import secrets
+import socket
+import sys
 from pathlib import Path
 from urllib.parse import urlsplit
 from flask import Flask, abort, flash, g, redirect, render_template, request, session, url_for
@@ -468,12 +471,42 @@ def create_app(config_directory=None):
     return app
 
 
-def main():
+DEFAULT_PORT = 8765
+
+
+def build_parser():
     parser = argparse.ArgumentParser(description='HOP local Administrator')
-    parser.add_argument('--port', type=int, default=8765)
+    parser.add_argument('--port', type=int, default=DEFAULT_PORT)
     parser.add_argument('--config-dir', type=Path, help='Override the source-adjacent configuration folder')
-    args = parser.parse_args()
-    create_app(args.config_dir).run(host='127.0.0.1', port=args.port, debug=False)
+    return parser
+
+
+def _port_in_use(port):
+    """Report a taken port and suggest an alternative (owner decision #5)."""
+    print('HOP Admin could not start: 127.0.0.1:%d is already in use.' % port, file=sys.stderr)
+    print('Stop the program using that port, or start HOP on a different port, for example:', file=sys.stderr)
+    print('    hop-admin --port %d' % (port + 1), file=sys.stderr)
+    sys.exit(1)
+
+
+def main():
+    args = build_parser().parse_args()
+    # Fail fast with an actionable message when the loopback port is taken;
+    # Werkzeug otherwise swallows the bind error with a generic notice.
+    probe = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        probe.bind(('127.0.0.1', args.port))
+    except OSError:
+        _port_in_use(args.port)
+    finally:
+        probe.close()
+    try:
+        create_app(args.config_dir).run(host='127.0.0.1', port=args.port, debug=False)
+    except OSError as error:
+        # Safety net if the port was taken between the probe and the bind.
+        if error.errno == errno.EADDRINUSE:
+            _port_in_use(args.port)
+        raise
 
 if __name__ == '__main__':
     main()
