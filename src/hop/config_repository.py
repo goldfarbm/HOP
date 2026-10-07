@@ -392,6 +392,15 @@ class AdminService:
                     raise ValidationError(identity.capitalize() + ' is permanent and cannot be changed.')
             if any(r[identity] == validated[identity] and r['id'] != record_id for r in state[collection]):
                 raise ValidationError(identity.capitalize() + ' is already reserved, including archived records.')
+            # Mapping uniqueness is a save-time rule among *active* users (archiving
+            # releases it); legacy configs created before this rule may still carry
+            # ambiguity, which resolution degrades with its runtime diagnostic.
+            if collection == 'users' and validated['system_username']:
+                holder = next((r for r in state['users'] if r['id'] != record_id and r['status'] == 'active'
+                               and r['system_username'] == validated['system_username']), None)
+                if holder is not None:
+                    raise ValidationError("System username is already mapped to active user '" + holder['username'] +
+                                         "'; unmap it there first or choose another account.")
             stamp = now()
             if existing is None:
                 existing = {'id': str(uuid4()), 'status': 'active', 'created_at': stamp, 'archived_at': None}

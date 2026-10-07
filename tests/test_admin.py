@@ -58,6 +58,24 @@ def test_user_fields_archival_and_immutable_username(repo):
         service.save('users',user(),3)
 
 
+def test_system_username_unique_across_active_users(repo):
+    service=AdminService(repo)
+    first=service.save('users', dict(user('alex'), system_username='artist-os'), 0)
+    with pytest.raises(ValidationError, match=r"already mapped to active user 'alex'"):
+        service.save('users', dict(user('pat'), system_username='artist-os'), 1)
+    # Re-saving a user to its own existing mapping is allowed, and empty values
+    # (no mapping) remain unconstrained.
+    service.save('users', dict(user('alex'), system_username='artist-os'), 1, first['id'])
+    service.save('users', user('plain'), 2)
+    service.save('users', user('helper'), 3)
+    # Archiving the holder releases the mapping; another active user can claim it.
+    service.archive('users', first['id'], 4)
+    service.save('users', dict(user('pat'), system_username='artist-os'), 5)
+    # ...and it is mapped again: no second active user can take it.
+    with pytest.raises(ValidationError, match=r"already mapped to active user 'pat'"):
+        service.save('users', dict(user('third'), system_username='artist-os'), 6)
+
+
 def test_stale_and_concurrent_saves(repo):
     service=AdminService(repo)
     def save(code):

@@ -64,8 +64,16 @@ def test_explicit_user_mapping_and_fallback(scene):
     assert resolver.resolve(req, CallerContext(system_username='artist')).context['username']=='alex'
     plan = resolver.resolve(ResolveRequest('demo', 'chr00001', 'mdl'), CallerContext(username='alex'))
     assert plan.context['workspace']=='mdl'
-    admin.save('users', dict(username='pat', display_name='Pat', email='', system_username='artist',
-                             role='Administrator'), 2)
+    # Ambiguity can no longer be *created* through the Admin save path (save-time
+    # uniqueness); simulate the legacy configuration that still carries it with a
+    # direct state edit under the repository lock, as the recovery procedure does.
+    def make_ambiguous(state):
+        stamp = '2026-10-06T00:00:00+00:00'
+        state['users'].append({'id': 'pat', 'status': 'active', 'created_at': stamp, 'updated_at': stamp,
+                               'archived_at': None, 'username': 'pat', 'display_name': 'Pat',
+                               'email': '', 'system_username': 'artist', 'role': 'Administrator'})
+        return state['users'][-1]
+    repo.mutate(2, make_ambiguous)
     ambiguous = resolver.resolve(req, CallerContext(system_username='artist'))
     assert ambiguous.context['workspace']=='mdl'
     assert ambiguous.diagnostics[0]['code']=='user_mapping_ambiguous'
