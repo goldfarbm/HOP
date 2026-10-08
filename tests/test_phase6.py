@@ -89,7 +89,8 @@ def test_complete_admin_creation_navigation(workflow, tmp_path):
         asset = root/'objects/chr/chr00001_funny_bunny'
         assert lines[4:6] == [str(asset/'mdl.artist'), str(asset/'model')]
         assert '"compatible": true' in result.stdout
-        assert lines[-1] == str(asset/'model')
+        # Leave returns to the cwd recorded by the last enter ('hop demo chr00001 --task model').
+        assert lines[-1] == str(asset/'mdl.artist')
     assert repo.path.read_bytes() == before
 
 

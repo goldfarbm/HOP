@@ -5,7 +5,7 @@ from pathlib import Path
 import sys
 from . import cli
 from .models import ValidationError
-from .shell_integration import transition, render
+from .shell_integration import transition, render, read_state
 
 READ_ONLY = {'check','resolve','projects','assets','episodes','sequences','shots','init','--help','-h'}
 
@@ -37,8 +37,10 @@ def main(argv=None):
             plan=None
         else:
             plan=cli.run(prefix+['resolve']+tokens, environment=dict(os.environ))
-        assignments,unsets=transition(dict(os.environ),plan)
-        script=render(args.shell, assignments, unsets, plan['context']['destination'] if plan else None)
+        # Leave returns to the directory recorded when the current context was entered.
+        restore_cwd = read_state(dict(os.environ))['cwd'] if plan is None else None
+        assignments,unsets=transition(dict(os.environ),plan,cwd=None if plan is None else os.getcwd())
+        script=render(args.shell, assignments, unsets, plan['context']['destination'] if plan else restore_cwd)
         args.output.write_text(script)
         if plan:
             for diagnostic in plan['diagnostics']:

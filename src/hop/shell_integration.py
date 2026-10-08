@@ -19,15 +19,22 @@ def quote(value, shell):
     return shlex.quote(value)
 
 
+def _valid_cwd(value):
+    return isinstance(value, str) and value.startswith('/') and '\x00' not in value
+
+
 def read_state(environment):
     raw = environment.get(STATE_VARIABLE)
     if raw is None:
-        return {'version':1, 'originals':{}, 'path_entry':None}
+        return {'version':1, 'originals':{}, 'path_entry':None, 'cwd':None}
     try:
         if len(raw)>MAX_STATE:
             raise ValueError()
         state = json.loads(base64.b64decode(raw, validate=True))
-        if set(state) != {'version','originals','path_entry'} or state['version']!=1 or not isinstance(state['originals'], dict):
+        if set(state) not in (
+            {'version','originals','path_entry'},
+            {'version','originals','path_entry','cwd'},
+        ) or state['version']!=1 or not isinstance(state['originals'], dict):
             raise ValueError()
         for name,value in state['originals'].items():
             if not variable_name(name) or shell_reserved(name) or (value is not None and (not isinstance(value,str) or '\x00' in value)):
@@ -35,13 +42,20 @@ def read_state(environment):
         entry = state['path_entry']
         if entry is not None and (not isinstance(entry,str) or not entry.startswith('/') or ':' in entry or '\x00' in entry):
             raise ValueError()
-        return state
+        cwd = state.get('cwd')
+        if cwd is not None and not _valid_cwd(cwd):
+            raise ValueError()
+        return {**state, 'cwd':cwd}
     except (ValueError, TypeError, UnicodeError, RecursionError) as exc:
         raise ValidationError('Invalid HOP session state. Open a fresh shell; no context was applied.') from exc
 
 
-def transition(environment, plan=None):
-    """Compute assignments/restorations without modifying process or filesystem."""
+def transition(environment, plan=None, cwd=None):
+    """Compute assignments/restorations without modifying process or filesystem.
+
+    On enter, ``cwd`` (the directory the caller is leaving) is recorded so a
+    later leave can return there; legacy state without a recorded cwd leaves
+    the caller's directory unchanged."""
     state = read_state(environment)
     originals = dict(state['originals'])
     desired = plan['environment']['set'] if plan is not None else {}
@@ -75,7 +89,9 @@ def transition(environment, plan=None):
     if plan is None:
         if STATE_VARIABLE in environment: unsets.append(STATE_VARIABLE)
     else:
-        state = {'version':1, 'originals':originals, 'path_entry':inserted}
+        if cwd is not None and not _valid_cwd(cwd):
+            raise ValidationError('HOP session state cannot record this working directory.')
+        state = {'version':1, 'originals':originals, 'path_entry':inserted, 'cwd':cwd}
         encoded = base64.b64encode(json.dumps(state,ensure_ascii=True,separators=(',',':')).encode()).decode()
         if len(encoded)>MAX_STATE:
             raise ValidationError('HOP session state exceeds 64 KB; reduce the number/size of managed settings.')

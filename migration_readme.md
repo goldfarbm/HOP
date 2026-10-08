@@ -89,6 +89,6 @@ To recover a damaged configuration:
 
 There is no unarchive UI. Whole-snapshot recovery also restores other records to their earlier state; use it only when that is the intended recovery. Stale preview plans must be regenerated. A failed creation retains completed directories: inspect its created/skipped/failed/unattempted report, fix the cause, and generate a fresh preview to fill what remains.
 
-If shell state becomes unusable, open a fresh terminal and source the regenerated script. Normally `hop leave` restores HOP-managed values while leaving cwd unchanged; it does not undo arbitrary external changes. Never run the reference scripts as a recovery step.
+If shell state becomes unusable, open a fresh terminal and source the regenerated script. Normally `hop leave` restores HOP-managed values and returns you to the directory you were in before the hop; it does not undo arbitrary external changes. Never run the reference scripts as a recovery step.
 
 Standalone macOS is the initial verified environment. Additional Python versions/platforms and DCC-hosted environments remain unverified. Real network-share testing is complete: navigation, directory creation, configuration commit/locking, and disconnection behavior were verified on both NFS and SMB over real loopback-mounted servers under WSL2 (Ubuntu 26.04), single-client boundary — see [network-share verification](reports/network_share_verification.md). Validate the intended share before deploying creation workflows there; the macOS client run is documented and deferred.

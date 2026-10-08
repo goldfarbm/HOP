@@ -62,7 +62,7 @@ hop demo -seq 2 -sht 10
 hop leave
 ```
 
-Source the matching script for your shell. For later zsh sessions, manually add `source /absolute/path/to/HOP/shell/hop.zsh` to `.zshrc`. HOP never edits startup files. Regenerate the scripts whenever the checkout or virtual environment moves. `hop leave` restores the managed environment and keeps the current directory.
+Source the matching script for your shell. For later zsh sessions, manually add `source /absolute/path/to/HOP/shell/hop.zsh` to `.zshrc`. HOP never edits startup files. Regenerate the scripts whenever the checkout or virtual environment moves. `hop leave` restores the managed environment and returns you to the directory you were in before the hop.
 
 ## Guides
 

@@ -44,10 +44,10 @@ hop demo 2 10                   # sequence 2, shot 10
 hop demo -seq 2 -sht 10 --task lighting
 hop demo e 1 2 10 --task lighting       # episodic: episode 1, sequence 2, shot 10
 hop enter demo                  # when `demo` collides with a command name
-hop leave                       # restore the pre-hop environment (keeps your directory)
+hop leave                       # restore the pre-hop environment and return to your previous directory
 ```
 
-Inside a context you get `PROJ_DIR`, `PROJECT_NAME`, `CONDOR_PROJECT_NAME`, the project's PATH and exported/literal environment settings. `hop leave` removes only the HOP-managed parts and keeps your current directory.
+Inside a context you get `PROJ_DIR`, `PROJECT_NAME`, `CONDOR_PROJECT_NAME`, the project's PATH and exported/literal environment settings. `hop leave` removes the HOP-managed parts and returns you to the directory you were in before the hop. If that directory was deleted in the meantime, `hop leave` fails and changes nothing.
 
 ## Shell: inspect (read-only)
 

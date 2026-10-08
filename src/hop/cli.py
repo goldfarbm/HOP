@@ -28,7 +28,7 @@ def run(argv=None, environment=None):
     commands = parser.add_subparsers(dest='command', required=True)
     resolve = commands.add_parser('resolve')
     resolve.add_argument('project')
-    resolve.add_argument('target', nargs='*', help='Asset code, o/obj CODE [WORKSPACE], TYPE NUMBER, e/epd EPISODE [SEQUENCE [SHOT [TASK]]], or s/seq SEQUENCE [SHOT [TASK]]')
+    resolve.add_argument('target', nargs='*', help='Asset code, o or obj CODE [WORKSPACE], TYPE NUMBER, e or epd EPISODE [SEQUENCE [SHOT [TASK]]], or s or seq SEQUENCE [SHOT [TASK]]')
     resolve.add_argument('--username', default='', action=UniqueSelector)
     resolve.add_argument('--workspace', default='', action=UniqueSelector)
     for field in ('episode', 'sequence', 'shot', 'task'):
@@ -88,7 +88,7 @@ def run(argv=None, environment=None):
                 project = resolver._project(repo.read(), args.project)
                 code = asset_code(project['layout'], *tokens)
             else:
-                raise ResolutionError('invalid_request', 'Use an asset code, o/obj CODE [WORKSPACE], or TYPE NUMBER.')
+                raise ResolutionError('invalid_request', 'Use an asset code, o or obj CODE [WORKSPACE], or TYPE NUMBER.')
         caller = CallerContext(username=args.username, system_username=getpass.getuser(), environment=dict(os.environ) if environment is None else environment)
         output = resolver.resolve(ResolveRequest(args.project, code, workspace, episode=args.episode, sequence=args.sequence, shot=args.shot, task=args.task), caller).to_dict()
     return output

@@ -1,4 +1,5 @@
 from copy import deepcopy
+import base64
 import json
 import os
 from pathlib import Path
@@ -10,7 +11,7 @@ from hop.config_repository import ConfigRepository, AdminService
 from hop.layouts import starter
 from hop.models import ValidationError
 from hop.resolution import Resolver, ResolveRequest
-from hop.shell_integration import initialization, quote, transition, STATE_VARIABLE
+from hop.shell_integration import initialization, quote, transition, read_state, STATE_VARIABLE
 from hop.admin.app import create_app
 from conftest import bootstrap
 
@@ -35,7 +36,7 @@ def workspace(tmp_path):
     return repo,literal
 
 
-def session(tmp_path,shell,repo,commands,environment=None):
+def session(tmp_path,shell,repo,commands,environment=None,start=None):
     init=tmp_path/('init.'+shell);init.write_text(initialization(shell))
     interpreter=quote(sys.executable,shell)
     code='import os,json,sys; print("SNAP "+json.dumps(dict(label=sys.argv[1],status=int(sys.argv[2]),cwd=os.getcwd(),env=dict(os.environ))))'
@@ -50,7 +51,7 @@ def session(tmp_path,shell,repo,commands,environment=None):
     env.pop(STATE_VARIABLE,None)
     if environment:env.update(environment)
     args=['/bin/bash','--noprofile','--norc'] if shell=='bash' else ['/bin/'+shell,'-f']
-    result=subprocess.run(args+[str(script)],cwd=tmp_path,env=env,capture_output=True,text=True,timeout=30)
+    result=subprocess.run(args+[str(script)],cwd=start or tmp_path,env=env,capture_output=True,text=True,timeout=30)
     snapshots=[json.loads(line[5:]) for line in result.stdout.splitlines() if line.startswith('SNAP ')]
     assert result.returncode==0,(result.stdout,result.stderr)
     assert len(snapshots)==sum(isinstance(c,tuple) for c in commands),(result.stdout,result.stderr)
@@ -82,8 +83,38 @@ def test_hop_switch_failure_leave_and_literal_roundtrip(tmp_path,workspace,shell
     assert other['env']['PATH']==other['env']['PROJ_DIR']+'/bin:/usr/bin:/bin'
     assert left['env']['PROJ_DIR']=='original project' and left['env']['PATH']=='/usr/bin:/bin'
     assert left['env']['REVIEW_MODE']=='before' and left['env']['ORIGINAL_EMPTY']==''
-    assert STATE_VARIABLE not in left['env'] and left['cwd']==other['cwd']==again['cwd']
+    # Leave returns to the cwd recorded by the last enter ('hop other' was run from the task dir).
+    assert STATE_VARIABLE not in left['env'] and left['cwd']==task['cwd']==again['cwd']
     assert again['env']['PATH']==left['env']['PATH']
+
+
+@pytest.mark.parametrize('shell',SHELLS)
+def test_leave_returns_to_pre_hop_directory(tmp_path,workspace,shell):
+    repo,_=workspace
+    origin=tmp_path/'origin';origin.mkdir()
+    root=repo.read()['projects'][0]['root']
+    snaps,_=session(tmp_path,shell,repo,
+        ['hop demo',('snap','in'),'hop leave',('snap','out')],start=origin)
+    inn,out=snaps
+    assert inn['status']==0 and inn['cwd']==str(root)
+    # Leave restores the environment and cd's back to the origin directory.
+    assert out['status']==0 and out['cwd']==str(origin)
+    assert out['env']['PROJ_DIR']=='original project' and out['env']['PATH']=='/usr/bin:/bin'
+    assert out['env']['REVIEW_MODE']=='before' and STATE_VARIABLE not in out['env']
+
+
+@pytest.mark.parametrize('shell',SHELLS)
+def test_leave_refuses_a_deleted_origin(tmp_path,workspace,shell):
+    repo,_=workspace
+    origin=tmp_path/'origin';origin.mkdir()
+    root=repo.read()['projects'][0]['root']
+    snaps,_=session(tmp_path,shell,repo,
+        ['hop demo',('snap','in'),'rm -rf '+quote(str(origin),shell),'hop leave',('snap','out')],start=origin)
+    inn,out=snaps
+    assert inn['status']==0 and inn['cwd']==str(root)
+    # Gone origin: leave fails, changes nothing, and stays put.
+    assert out['status']!=0 and out['cwd']==str(root)
+    assert out['env']['PROJ_DIR']==str(root) and STATE_VARIABLE in out['env']
 
 
 @pytest.mark.parametrize('shell',SHELLS)
@@ -131,6 +162,20 @@ def test_pure_transition_restores_absent_and_empty_path():
     with pytest.raises(ValidationError):transition({STATE_VARIABLE:'bad'})
     bad=deepcopy(plan);bad['environment']['path_prepend']=['/bad:path/bin']
     with pytest.raises(ValidationError):transition({},bad)
+
+
+def test_transition_records_and_validates_origin_cwd():
+    plan={'environment':{'set':{'FOO':'new'}}}
+    updates,_=transition({},plan,cwd='/origin')
+    assert read_state(dict(updates))['cwd']=='/origin'
+    # No cwd supplied (legacy behavior): leave will not cd.
+    updates,_=transition({},plan)
+    assert read_state(dict(updates))['cwd'] is None
+    # A legacy 3-key state still reads.
+    legacy=base64.b64encode(json.dumps({'version':1,'originals':{},'path_entry':None}).encode()).decode()
+    assert read_state({STATE_VARIABLE:legacy})['cwd'] is None
+    with pytest.raises(ValidationError):transition({},plan,cwd='relative')
+    with pytest.raises(ValidationError):transition({},plan,cwd='/bad\x00dir')
 
 
 @pytest.mark.parametrize('name',['PATH','HOME','BASH_ENV','PROMPT_COMMAND','LD_PRELOAD','DYLD_LIBRARY_PATH','HOUDINI_PATH','HFS','PROJ_DIR','HIP_DIR','HOP_CONFIG_DIR'])
