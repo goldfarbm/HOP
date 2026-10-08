@@ -84,7 +84,7 @@ The configured root itself cannot be a symlink; configure its real directory ins
 
 New directories inherit normal OS ownership, group, ACL behavior, and umask. HOP performs no chmod/chown and does not reinterpret a user's system username as permission to change ownership. Existing files are preserved; a file where a directory is required blocks application.
 
-The implementation currently requires POSIX directory descriptors and locking (macOS/Linux). Automated checks use local temporary filesystems; real studio network mounts still need a deployment check for their permission, locking, and disconnection behavior.
+The implementation currently requires POSIX directory descriptors and locking (macOS/Linux). Automated checks use local temporary filesystems. Real network mounts are verified: navigation, directory creation, configuration commit and `flock` locking, and disconnection behavior (clean non-hanging failure, prior state intact, clean recovery) all pass on both NFS and SMB over real loopback-mounted servers under WSL2 (Ubuntu 26.04), within the single-client boundary — see [network-share verification](reports/network_share_verification.md). The macOS client run is documented and deferred.
 
 ## Verification
 

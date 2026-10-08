@@ -155,6 +155,27 @@ Checklist (all complete October 7, 2026):
 
 Evidence: [production hardening verification](../reports/production_hardening_verification.md).
 
+## Network-share verification milestone implementation decisions
+
+Completed October 8, 2026 (owner-local) per [`network_share_plan.md`](network_share_plan.md) (owner decisions #1–#8). All steps were live drills on WSL2 (no repository changes): no HOP defect was found and no product code was changed. The macOS client run was deferred by the owner (decision #2) and is recorded as documented-not-executed, with the exact procedure in the report.
+
+- **Harness (Step 1, no repository changes):** real nfs-kernel-server + Samba inside WSL2 (Ubuntu 26.04) over loopback; both mounts are genuine network filesystems (`stat -f` → `nfs` / `smb2`). Two harness-setup defects fixed (not HOP): the Samba path initially pointed at `/root/...`; the CIFS mount needed `uid=1000,forceuid` for uid mapping.
+- **Navigation + creation (Step 2, both protocols PASS):** 15 project dirs; asset `chr/chr00101_hero` + `mdl` (27); shot `seq/101/101_101` (21); re-apply idempotent (0 created / 15 skipped); resolves all `success: true`. Symlink guards verified on NFS — internal OK, escape/dangling/root-is-symlink rejected; CIFS client cannot create symlinks (documented). Missing root parent → conflict. Created tree owned `1000:1000`, dirs `0755` (inherited; HOP does no chmod/chown).
+- **Config commit + lock (Step 3, both protocols PASS):** bootstrap rev 0→1 with `session_secret.key` persisted; save rev 2 + `history/revision-000001.yaml`; checked write 2→3; stale write → conflict, revision unchanged, no residue; two-process contention → exactly one wins; five-process last-writer-wins all succeed (delta 5, `flock` serialized); disconnect mid-commit → clean `FileNotFoundError`, prior state intact. Final rev 9, 8 history snapshots, identical on both protocols. SMB `file_mode=0755` keeps `session_secret` at `0664` client-side — flagged as a deployment consideration (single-user share mitigates), not a defect.
+- **Disconnection drill (Step 4, all four case/protocol combinations PASS, no hangs ~0.8–1.0 s):** A read — stale views (80/60 shots) then 0, ENOENT on `state.yaml`, config unchanged, remount → full 120-shot/4-sequence reload. B apply — tripwire fired the drop at the first new dir; interrupted tree an exact prefix (24/22 dirs, 0 files, 0 symlinks); recovery 17+12 / 19+10 = 29; final 41/41. C config commit — cited from Step 3's `05_disconnect_drill` (proven on both protocols).
+- **Documentation (Step 5):** this section, [the report](../reports/network_share_verification.md), and the status updates to `provisioning_readme.md` / `migration_readme.md`.
+- **macOS (deferred by owner, decision #2):** documented-not-executed — the exact Option A/B procedure, paste-back checklist, and the Step 2–4 handover on reactivation are in the report.
+
+Checklist (all complete October 8, 2026):
+
+- [x] Step 1 — WSL2 harness with real NFS + Samba servers; genuine mounts verified; harness fixes only.
+- [x] Step 2 — navigation + creation on both protocols PASS; symlink guards; idempotency; ownership.
+- [x] Step 3 — config commit/lock on both protocols PASS (flock, stale-write conflict, disconnect).
+- [x] Step 4 — disconnection drill, all four case/protocol combinations PASS; no hangs; no corruption.
+- [x] Step 5 — report + this section + readme status updates; final suite re-run (201 passed).
+
+Evidence: [network-share verification](../reports/network_share_verification.md).
+
 ## Objective
 
 Build a reusable Python library that resolves production contexts, discovers relevant directories, describes their working environment, and creates production directory structures through an explicit provisioning API. Expose it through a small CLI and explicit shell integration so the same logic can serve interactive shells, Python tools, DCC integrations, and automation.
