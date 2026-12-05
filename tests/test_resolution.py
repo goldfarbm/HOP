@@ -164,7 +164,7 @@ def test_custom_layout_and_old_snapshot(scene):
     (base/'shared/model/hip').mkdir(parents=True)
     before=repo.path.read_bytes()
     plan=resolver.resolve(ResolveRequest('demo','chr00001'))
-    assert plan.context['destination']==str(base/'shared/model')
+    assert plan.context['destination']==(base/'shared/model').as_posix()
     assert plan.environment.set['HIP_DIR']==(base/'shared/model/hip').as_posix()
     assert before==repo.path.read_bytes()
 

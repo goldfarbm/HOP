@@ -1,4 +1,8 @@
-"""Read-only directory plans and explicit, resumable application (POSIX)."""
+"""Read-only directory plans and explicit, resumable application.
+
+POSIX uses dir-fd + O_NOFOLLOW walks; Windows builds swap in a component-wise
+lstat walk that rejects symlinks and junctions (windows_plan Step 2).
+"""
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 import hashlib
@@ -11,6 +15,13 @@ from .layouts import allowed_tasks
 from .models import ValidationError, ConflictError, slug
 
 KINDS = ('project', 'asset', 'workspace', 'episode', 'sequence', 'shot', 'asset_task', 'shot_task', 'task')
+
+_REPARSE_POINT = 0x400  # FILE_ATTRIBUTE_REPARSE_POINT; Windows symlinks and junctions both set it
+
+
+def _is_reparse_point(info):
+    """Windows-only: True for reparse points (junctions, symlinks, mounts)."""
+    return bool(getattr(info, 'st_file_attributes', 0) & _REPARSE_POINT)
 
 @dataclass(frozen=True)
 class ProvisionRequest:
@@ -86,6 +97,10 @@ def inspect(path, anchor):
         return False
     if stat.S_ISLNK(info.st_mode) and not path.exists():
         raise ValidationError('Dangling symlink: ' + path.as_posix())
+    if os.name == 'nt' and _is_reparse_point(info) and not path.exists():
+        # A junction is a directory to the OS but dangles like a symlink;
+        # existing junctions are containment-checked by contained() above.
+        raise ValidationError('Dangling junction: ' + path.as_posix())
     if not path.is_dir():
         raise ValidationError('A non-directory occupies the requested path: ' + path.as_posix())
     return True
@@ -108,6 +123,14 @@ class Provisioner:
         root = Path(project['root']); anchor = resolve(root)
         if root.is_symlink():
             raise ValidationError('Project root itself must not be a symlink; configure its real directory instead.')
+        if os.name == 'nt':
+            # Windows junctions are not symlinks to is_symlink(); catch them here.
+            try:
+                root_info = root.lstat()
+            except OSError:
+                root_info = None
+            if root_info is not None and _is_reparse_point(root_info):
+                raise ValidationError('Project root itself must not be a symlink or junction; configure its real directory instead.')
         if anchor == Path(anchor.anchor):
             raise ValidationError('The filesystem root cannot be a project root.')
         disabled = set(layout['disabled_directories'])
@@ -252,6 +275,8 @@ class Provisioner:
     @staticmethod
     def _mkdir(path):
         """Open existing canonical ancestors without following symlinks."""
+        if os.name == 'nt':
+            return _mkdir_windows(path)
         flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
         fd = os.open(path.anchor, flags)
         try:
@@ -268,3 +293,34 @@ class Provisioner:
                 return False
         finally:
             os.close(fd)
+
+
+def _mkdir_windows(path):
+    """Windows counterpart of Provisioner._mkdir: no O_NOFOLLOW/dir_fd available.
+
+    Each ancestor is lstat-checked instead, so a symlink or junction swapped into
+    the chain is rejected rather than followed (the dir_fd race guard's Windows
+    equivalent; a residual TOCTOU window remains, bounded by the caller's
+    repository lock and the contained() re-check). Drive roots ('C:\\') cannot be
+    links and are not checked; UNC anchors are. An existing final entry gets the
+    same lstat non-directory check as the POSIX branch — reparse points count as
+    non-directories there, matching how the POSIX branch treats symlinks.
+    """
+    walked = path.anchor
+    if len(walked) > 3:  # UNC anchor ('\\\\srv\\share\\'); 'X:\\' drive roots are skipped
+        info = os.lstat(walked)
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
+            raise ValidationError('Symlink or junction in path: ' + walked)
+    for part in path.parts[1:-1]:
+        walked = os.path.join(walked, part)
+        info = os.lstat(walked)
+        if stat.S_ISLNK(info.st_mode) or _is_reparse_point(info):
+            raise ValidationError('Symlink or junction in path: ' + walked)
+    try:
+        os.mkdir(path)
+        return True
+    except FileExistsError:
+        info = os.lstat(path)
+        if not stat.S_ISDIR(info.st_mode) or _is_reparse_point(info):
+            raise ValidationError('Path changed to a non-directory: ' + path.as_posix())
+        return False
