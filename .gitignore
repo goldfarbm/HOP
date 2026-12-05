@@ -12,5 +12,9 @@ nul
 pip_out.txt
 pip_show.txt
 
+# Local session artifacts (pytest tmp root; redirected pip cache on the Windows dev box)
+unsloth-tmp/
+appdata/
+
 # Legacy reference material (not part of the repository)
 legacy_reference/

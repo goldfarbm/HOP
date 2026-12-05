@@ -67,13 +67,13 @@ def resolve(path):
     try:
         return path.resolve()
     except (OSError, RuntimeError) as exc:
-        raise ValidationError('Cannot resolve path: ' + str(path)) from exc
+        raise ValidationError('Cannot resolve path: ' + path.as_posix()) from exc
 
 
 def contained(path, anchor):
     physical = resolve(path)
     if physical != anchor and anchor not in physical.parents:
-        raise ValidationError('Path or symlink escapes project root: ' + str(path))
+        raise ValidationError('Path or symlink escapes project root: ' + path.as_posix())
     return physical
 
 
@@ -85,9 +85,9 @@ def inspect(path, anchor):
     except FileNotFoundError:
         return False
     if stat.S_ISLNK(info.st_mode) and not path.exists():
-        raise ValidationError('Dangling symlink: ' + str(path))
+        raise ValidationError('Dangling symlink: ' + path.as_posix())
     if not path.is_dir():
-        raise ValidationError('A non-directory occupies the requested path: ' + str(path))
+        raise ValidationError('A non-directory occupies the requested path: ' + path.as_posix())
     return True
 
 
@@ -135,12 +135,12 @@ class Provisioner:
             for path in scaffold:
                 try:
                     if not inspect(path, anchor):
-                        conflicts.append('Create or repair the project scaffold first: ' + str(path))
+                        conflicts.append('Create or repair the project scaffold first: ' + path.as_posix())
                 except (ValidationError, OSError) as exc: conflicts.append(str(exc))
         else:
             # Do not manufacture missing mount points/ancestors outside the root.
             if not root.parent.is_dir():
-                conflicts.append('Project root parent must already exist (check mounted storage): ' + str(root.parent))
+                conflicts.append('Project root parent must already exist (check mounted storage): ' + root.parent.as_posix())
         values = {}
         destination = root
         if request.kind == 'project':
@@ -164,7 +164,7 @@ class Provisioner:
                 for candidate in root.glob(glob_pattern):
                     contained(candidate, anchor)
                     if candidate != asset:
-                        conflicts.append('Asset code already has another name: ' + str(candidate))
+                        conflicts.append('Asset code already has another name: ' + candidate.as_posix())
             except (ValidationError, OSError) as exc: conflicts.append(str(exc))
             if request.kind == 'asset':
                 destination = asset / patterns['workspace']
@@ -172,14 +172,14 @@ class Provisioner:
                 if request.task not in allowed_tasks(layout, 'asset'):
                     raise ValidationError('Task must be in the asset task list.')
                 if not inspect(asset, anchor):
-                    conflicts.append('Create the asset first: ' + str(asset))
+                    conflicts.append('Create the asset first: ' + asset.as_posix())
                 destination = asset / patterns.get('asset_task', '{task}').format(task=request.task)
             else:
                 if not any(u['username']==request.username and u['status']=='active' for u in state['users']):
                     raise ValidationError('User workspace requires an active HOP user.')
                 try:
                     if not inspect(asset / patterns['workspace'], anchor):
-                        conflicts.append('Create the asset and shared workspace first: ' + str(asset))
+                        conflicts.append('Create the asset and shared workspace first: ' + asset.as_posix())
                 except (ValidationError, OSError) as exc: conflicts.append(str(exc))
                 destination = asset / patterns['user_workspace'].format(username=request.username)
             if request.kind == 'asset_task': subtree(destination, 'asset_task')
@@ -199,21 +199,21 @@ class Provisioner:
                     raise ValidationError('Task must be in the shot task list.')
                 try:
                     if not inspect(destination, anchor):
-                        conflicts.append('Create the shot first: ' + str(destination))
+                        conflicts.append('Create the shot first: ' + destination.as_posix())
                 except (ValidationError, OSError) as exc: conflicts.append(str(exc))
                 destination = destination / patterns['task'].format(task=request.task)
                 subtree(destination, 'shot_task')
             elif request.kind == 'shot': subtree(destination, 'shot')
             else: subtree(destination, request.kind)
-        ordered = sorted(paths, key=lambda p:(len(p.parts),str(p)))
+        ordered = sorted(paths, key=lambda p:(len(p.parts),p.as_posix()))
         existing = []
         for path in ordered:
             try:
-                if inspect(path, anchor): existing.append(str(path))
+                if inspect(path, anchor): existing.append(path.as_posix())
             except (ValidationError, OSError) as exc: conflicts.append(str(exc))
         fingerprint = hashlib.sha256(json.dumps(state,sort_keys=True).encode()).hexdigest()
-        return ProvisionPlan(request,state['revision'],str(root),str(anchor),str(destination),
-                             [str(p) for p in ordered],existing,list(dict.fromkeys(conflicts)),fingerprint)
+        return ProvisionPlan(request,state['revision'],root.as_posix(),anchor.as_posix(),destination.as_posix(),
+                             [p.as_posix() for p in ordered],existing,list(dict.fromkeys(conflicts)),fingerprint)
 
     def apply(self, plan, actor=None):
         """Rebuild from the request; never trust serialized caller-supplied paths.
@@ -264,7 +264,7 @@ class Provisioner:
             except FileExistsError:
                 info = os.stat(path.name, dir_fd=fd, follow_symlinks=False)
                 if not stat.S_ISDIR(info.st_mode):
-                    raise ValidationError('Path changed to a non-directory: ' + str(path))
+                    raise ValidationError('Path changed to a non-directory: ' + path.as_posix())
                 return False
         finally:
             os.close(fd)

@@ -46,7 +46,7 @@ def legacy_state(tmp_path, schema_version, password=None):
     return {'schema_version': schema_version, 'revision': 0, 'updated_at': STAMP,
             'projects': [{'id': 'p1', 'status': 'active', 'created_at': STAMP, 'updated_at': STAMP,
                           'archived_at': None, 'name': 'Example', 'code': 'demo', 'type': 'film',
-                          'root': str(tmp_path / 'production'), 'layout': starter('film')}],
+                          'root': (tmp_path / 'production').as_posix(), 'layout': starter('film')}],
             'users': [user]}
 
 
@@ -70,7 +70,7 @@ def test_v1_state_loads_and_resolves_with_explicit_username(repo, tmp_path):
     (tmp_path / 'production').mkdir()
     plan = Resolver(repo).resolve(ResolveRequest('demo'), CallerContext(username='shell'))
     assert plan.context['username'] == 'shell'
-    assert plan.context['destination'] == str(tmp_path / 'production')
+    assert plan.context['destination'] == (tmp_path / 'production').as_posix()
     # Shell-only legacy account: the web login stays closed.
     with pytest.raises(ValidationError, match='Invalid username or password'):
         AdminService(repo).verify_login('shell', 'anything')

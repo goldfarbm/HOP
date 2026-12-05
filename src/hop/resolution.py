@@ -89,7 +89,7 @@ class Resolver:
         if root.is_symlink() or anchor == Path(anchor.anchor):
             raise ResolutionError('invalid_root', 'Configure a real project directory, not a symlink or filesystem root.')
         if not inspect(root, anchor):
-            raise ResolutionError('destination_missing', 'Project root does not exist.', path=str(root))
+            raise ResolutionError('destination_missing', 'Project root does not exist.', path=root.as_posix())
         return root, anchor
 
     def _assets(self, project, root, anchor):
@@ -125,7 +125,7 @@ class Resolver:
                 continue
             if not re.fullmatch(re.escape(kind)+r'[0-9]{'+str(project['layout']['padding']['asset'])+'}', code):
                 continue
-            assets.append(dict(type=kind, code=code, name=values['asset_name'], path=str(path)))
+            assets.append(dict(type=kind, code=code, name=values['asset_name'], path=path.as_posix()))
         return sorted(assets, key=lambda a:(a['code'], a['name'], a['path']))
 
     def list_projects(self):
@@ -167,7 +167,7 @@ class Resolver:
                         seen.add(key)
                         path = Path(project['root']) / project['layout']['patterns']['sequence'].format(**shot)
                         if inspect(path, resolve(Path(project['root']))):
-                            rows.append(dict(episode=key[0], sequence=key[1], path=str(path)))
+                            rows.append(dict(episode=key[0], sequence=key[1], path=path.as_posix()))
             return rows
         except ResolutionError:
             raise
@@ -218,9 +218,9 @@ class Resolver:
             if record.get('role','User')!='Administrator' and not any(m.get('user')==record['id'] for m in project.get('members') or []):
                 raise ResolutionError('no_access', 'This user is not a member of '+project['code']+'.')
         destination = root
-        context = dict(kind='project', project=dict(id=project['id'], code=project['code'], name=project['name'], root=str(root)),
-                       username=username, destination=str(root))
-        exports = dict(PROJ_DIR=str(root), PROJECT_NAME=project['code'], CONDOR_PROJECT_NAME=project['code'])
+        context = dict(kind='project', project=dict(id=project['id'], code=project['code'], name=project['name'], root=root.as_posix()),
+                       username=username, destination=root.as_posix())
+        exports = dict(PROJ_DIR=root.as_posix(), PROJECT_NAME=project['code'], CONDOR_PROJECT_NAME=project['code'])
         bases = {'project':root}
         if request.workspace and not request.asset:
             raise ResolutionError('invalid_request', 'A workspace requires an asset.')
@@ -251,16 +251,16 @@ class Resolver:
                     if inspect(path, anchor):
                         destination = path
                         break
-                    diagnostics.append(dict(code='workspace_missing', path=str(path), message='Workspace missing; trying fallback.'))
+                    diagnostics.append(dict(code='workspace_missing', path=path.as_posix(), message='Workspace missing; trying fallback.'))
                 if destination is None:
                     raise ResolutionError('destination_missing', 'No usable asset workspace exists.', diagnostics=diagnostics)
                 bases['selected_workspace'] = destination
             shared_path = base / shared
             if inspect(shared_path, anchor):
                 bases['shared_workspace'] = shared_path
-                exports['MDL_MDL_DIR'] = str(shared_path)
+                exports['MDL_MDL_DIR'] = shared_path.as_posix()
             else:
-                diagnostics.append(dict(code='shared_workspace_missing', path=str(shared_path), message='Shared exports omitted.'))
+                diagnostics.append(dict(code='shared_workspace_missing', path=shared_path.as_posix(), message='Shared exports omitted.'))
             exports.update(ASSET_TYPE=asset['type'], ASSET_CODE=asset['code'], ASSET_NAME=asset['name'], ASSET_DIR=asset['path'])
             context.update(kind='asset', asset=asset)
             if request.task:
@@ -268,12 +268,12 @@ class Resolver:
                     raise ResolutionError('task_not_allowed', 'Task must be in the asset task list.')
                 destination = base / layout['patterns'].get('asset_task', '{task}').format(task=request.task)
                 if not inspect(destination, anchor):
-                    raise ResolutionError('task_missing', 'Asset task directory does not exist.', path=str(destination))
+                    raise ResolutionError('task_missing', 'Asset task directory does not exist.', path=destination.as_posix())
                 bases['asset_task'] = destination
-                context.update(kind='asset_task', task=dict(name=request.task, path=str(destination), scope='asset'))
+                context.update(kind='asset_task', task=dict(name=request.task, path=destination.as_posix(), scope='asset'))
             else:
-                exports['MDL_DIR'] = str(destination)
-                context['workspace'] = str(destination.relative_to(base))
+                exports['MDL_DIR'] = destination.as_posix()
+                context['workspace'] = destination.relative_to(base).as_posix()
         if request.episode or request.sequence or request.shot:
             values = {}
             for key in ('episode', 'sequence', 'shot'):
@@ -290,21 +290,21 @@ class Resolver:
                 destination = root / layout['patterns'][scope].format(**values)
                 if not inspect(destination, anchor):
                     if scope == requested_scope:
-                        raise ResolutionError('destination_missing', scope.capitalize()+' directory does not exist.', path=str(destination))
-                    diagnostics.append(dict(code='parent_directory_missing', context=scope, path=str(destination), message='Parent context directory missing; its directory exports are omitted.'))
-                    context[scope] = dict(id=values[scope], path=str(destination))
+                        raise ResolutionError('destination_missing', scope.capitalize()+' directory does not exist.', path=destination.as_posix())
+                    diagnostics.append(dict(code='parent_directory_missing', context=scope, path=destination.as_posix(), message='Parent context directory missing; its directory exports are omitted.'))
+                    context[scope] = dict(id=values[scope], path=destination.as_posix())
                     if scope == 'episode': exports['EPD_ID'] = values[scope]
                     else: exports.update(SEQ_ID=values[scope], SEQ_CODE=values[scope])
                     continue
                 bases[scope] = destination
                 context.update(kind=scope)
-                context[scope] = dict(id=values[scope], path=str(destination))
+                context[scope] = dict(id=values[scope], path=destination.as_posix())
                 if scope == 'episode':
-                    exports.update(EPD_ID=values['episode'], EPD_DIR=str(destination))
+                    exports.update(EPD_ID=values['episode'], EPD_DIR=destination.as_posix())
                 elif scope == 'sequence':
-                    exports.update(SEQ_ID=values['sequence'], SEQ_CODE=values['sequence'], SEQ_DIR=str(destination))
+                    exports.update(SEQ_ID=values['sequence'], SEQ_CODE=values['sequence'], SEQ_DIR=destination.as_posix())
                 else:
-                    exports.update(SHOT_CODE=values['shot'], SHOT_ID=destination.name, SHOT_DIR=str(destination))
+                    exports.update(SHOT_CODE=values['shot'], SHOT_ID=destination.name, SHOT_DIR=destination.as_posix())
             filters = {key:values[key] for key in ('episode','sequence') if key in values}
             if not request.shot:
                 shots = discover(project, 'shot', filters)
@@ -321,9 +321,9 @@ class Resolver:
                     raise ResolutionError('task_not_allowed', 'Task must be in the shot task list.')
                 destination = destination / layout['patterns']['task'].format(task=request.task)
                 if not inspect(destination, anchor):
-                    raise ResolutionError('task_missing', 'Shot task directory does not exist.', path=str(destination))
+                    raise ResolutionError('task_missing', 'Shot task directory does not exist.', path=destination.as_posix())
                 bases['shot_task'] = destination
-                context.update(kind='shot_task', task=dict(name=request.task, path=str(destination), scope='shot'))
+                context.update(kind='shot_task', task=dict(name=request.task, path=destination.as_posix(), scope='shot'))
         rows = mappings(layout)
         for scope in CONTEXTS:
             if scope not in bases:
@@ -336,10 +336,10 @@ class Resolver:
                 if inspect(path, anchor):
                     existing.add(directory)
                 else:
-                    diagnostics.append(dict(code='directory_missing', context=scope, path=str(path), message='Configured directory missing; export omitted.'))
+                    diagnostics.append(dict(code='directory_missing', context=scope, path=path.as_posix(), message='Configured directory missing; export omitted.'))
             for row in rows:
                 if row['context']==scope and row['directory'] in existing:
-                    exports[row['variable']] = str(base / row['directory'])
+                    exports[row['variable']] = (base / row['directory']).as_posix()
         settings = layout.get('environment_settings', [])
         for scope in CONTEXTS:
             if scope in bases or scope in context:
@@ -347,16 +347,16 @@ class Resolver:
                     if row['context'] == scope:
                         exports[row['variable']] = row['value']
         if 'episode' in bases:
-            exports['EPD_DIR'] = str(bases['episode'])
+            exports['EPD_DIR'] = bases['episode'].as_posix()
         elif request.episode:
             exports.pop('EPD_DIR', None)
         # Task identity and destination overrides are required, not optional mappings.
         if request.task:
-            exports.update(TASK_ID=request.task, TASK_DIR=str(destination),
-                           HIP_DIR=str(destination), SCENES_DIR=str(destination))
+            exports.update(TASK_ID=request.task, TASK_DIR=destination.as_posix(),
+                           HIP_DIR=destination.as_posix(), SCENES_DIR=destination.as_posix())
         owned = IDENTITY_VARIABLES | {r['variable'] for r in default_mappings()} | {r['variable'] for r in rows} | {r['variable'] for r in settings} | set(caller.managed_variables)
-        context['destination'] = str(destination)
+        context['destination'] = destination.as_posix()
         bin_path = root / 'bin'
-        path_prepend = [str(bin_path)] if 'bin' in enabled_paths(layout, 'project') and inspect(bin_path, anchor) else []
+        path_prepend = [bin_path.as_posix()] if 'bin' in enabled_paths(layout, 'project') and inspect(bin_path, anchor) else []
         return ResolutionPlan(context, state['revision'],
                               EnvironmentDelta(exports, sorted((owned & set(caller.environment)) - set(exports)), sorted(owned), path_prepend), diagnostics)

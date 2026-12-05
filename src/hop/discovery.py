@@ -40,7 +40,7 @@ def discover(project, kind, filters=None):
                 if regex.fullmatch(path.name):
                     contained(path, anchor)
                     if path.is_symlink() and not path.exists():
-                        raise ValidationError('Dangling symlink: '+str(path))
+                        raise ValidationError('Dangling symlink: '+path.as_posix())
                     if path.is_dir():
                         found.append(path)
         paths = found
@@ -49,7 +49,7 @@ def discover(project, kind, filters=None):
     for path in paths:
         match = regex.fullmatch(path.relative_to(root).as_posix())
         if match:
-            rows.append(dict(match.groupdict(), path=str(path)))
+            rows.append(dict(match.groupdict(), path=path.as_posix()))
     return sorted(rows, key=lambda r: tuple(int(r.get(k, '0')) for k in ('episode','sequence','shot'))+(r['path'],))
 
 

@@ -55,8 +55,8 @@ def test_sequence_exact_numeric_listing_and_shot_exports(production):
     assert plan.environment.set['SEQ_CODE']=='002'
     shot=resolver.resolve(ResolveRequest('demo',sequence='2',shot='2',**parent))
     assert shot.context['kind']=='shot'
-    assert shot.environment.set['HIP_DIR']==str(Path(shot.context['destination'])/'hip')
-    assert shot.environment.set['GEO_DIR']==str(Path(shot.context['destination'])/'rndr/geo')
+    assert shot.environment.set['HIP_DIR']==(Path(shot.context['destination'])/'hip').as_posix()
+    assert shot.environment.set['GEO_DIR']==(Path(shot.context['destination'])/'rndr/geo').as_posix()
     assert shot.environment.set['SHOT_CODE']=='002'
     if parent:
         episode=resolver.resolve(ResolveRequest('demo',episode='1'))
@@ -76,7 +76,7 @@ def test_task_overrides_parent_exports_and_read_only(production):
     assert plan.environment.set['HIP_DIR']==plan.environment.set['SCENES_DIR']==plan.context['destination']
     assert plan.environment.set['REFERENCE_DIR']==plan.context['destination']
     assert plan.environment.set['SHOT_DIR']==plan.context['shot']['path']
-    assert plan.environment.set['OTL_DIR']==str(Path(plan.context['shot']['path'])/'otl')
+    assert plan.environment.set['OTL_DIR']==(Path(plan.context['shot']['path'])/'otl').as_posix()
     assert snapshot==(repo.path.read_bytes(),dict(os.environ),Path.cwd())
     asset=resolver.resolve(ResolveRequest('demo',asset='chr00001',task='model'))
     assert asset.context['destination'].endswith('/chr00001_bunny/model')
@@ -90,7 +90,7 @@ def test_no_modeling_workspace_required_and_scope_enforcement(production):
     root=Path(p['root'])
     bare=root/'objects/chr/chr00003_bare';(bare/'model').mkdir(parents=True)
     plan=resolver.resolve(ResolveRequest('demo',asset='chr00003',task='model'))
-    assert plan.context['destination']==str(bare/'model')
+    assert plan.context['destination']==(bare/'model').as_posix()
     assert not any(k.startswith('MDL_') for k in plan.environment.set)
     with pytest.raises(ResolutionError) as error:
         resolver.resolve(ResolveRequest('demo',asset='chr00003',task='lighting'))
@@ -196,7 +196,7 @@ def test_custom_disjoint_layout_and_empty_sequence(tmp_path):
     root=Path(p['root']);(root/'shots/02-0010/hip').mkdir(parents=True)
     resolver=Resolver(repo)
     plan=resolver.resolve(ResolveRequest('x',sequence='2',shot='10'))
-    assert plan.context['destination']==str(root/'shots/02-0010')
+    assert plan.context['destination']==(root/'shots/02-0010').as_posix()
     assert 'SEQ_DIR' not in plan.environment.set
     assert plan.environment.set['SEQ_ID']=='02'
     (root/'sequences/03').mkdir(parents=True)
@@ -215,7 +215,7 @@ def test_task_subdirectories_provision_and_disabled_shot_exports(production):
     for kind,kw in [('asset_task',dict(asset_type='chr',asset_number='1',asset_name='bunny',task='model')),
                     ('shot_task',dict(sequence='2',shot='2',task='lighting',**parent))]:
         plan=pro.plan(ProvisionRequest(p['id'],kind,**kw))
-        assert str(Path(plan.destination)/'work') in plan.paths
+        assert (Path(plan.destination)/'work').as_posix() in plan.paths
         assert pro.apply(plan).success
     plan=resolver.resolve(ResolveRequest('demo',sequence='2',shot='2',**parent))
     assert not {'RNDR_DIR','GEO_DIR','IMAGE_DIR'} & set(plan.environment.set)

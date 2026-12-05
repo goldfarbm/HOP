@@ -1,10 +1,11 @@
 """Shared validation for browser forms, services, and persisted YAML."""
+import os
 import re
-from pathlib import PurePosixPath
 from string import Formatter
 from .layouts import starter
 from .environment import variable_name, literal_reserved
 from .exports import CONTEXTS, IDENTITY_VARIABLES, NEW_GROUPS
+from .paths import is_valid_posix_root, is_valid_windows_root, normalize_root
 
 class ValidationError(ValueError):
     pass
@@ -160,8 +161,14 @@ def project_data(data):
     if kind not in ('film', 'episodic'):
         raise ValidationError('Project type must be film or episodic.')
     root = text(data['root'], 'Root directory', maximum=1000)
-    if not root.startswith('/') or '..' in PurePosixPath(root).parts:
+    # Root dialects are platform-gated (windows_plan decisions #2/#3/#5): POSIX
+    # builds keep the historical rule byte-for-byte; Windows builds additionally
+    # accept drive-absolute and UNC roots and store the canonical slash form.
+    windows = os.name == 'nt'
+    if not (is_valid_windows_root(root) if windows else is_valid_posix_root(root)):
         raise ValidationError('Root directory must be an absolute path without parent traversal.')
+    if windows:
+        root = normalize_root(root)
     return {'name': text(data['name'], 'Project name'), 'code': slug(data['code'], 'Project code'),
             'type': kind, 'root': root, 'layout': validate_layout(data['layout'], kind)}
 

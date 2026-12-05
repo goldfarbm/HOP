@@ -48,10 +48,10 @@ def test_read_only_resolution_and_precedence(scene):
     plan = resolver.resolve(ResolveRequest('demo', 'chr00001'), CallerContext(username='alex'))
     base = asset_root(project)
     assert plan.revision == repo.read()['revision']
-    assert plan.context['destination'] == str(base/'mdl.alex')
-    assert plan.environment.set['HIP_DIR'] == str(base/'mdl.alex/hip')
-    assert plan.environment.set['MDL_HIP_DIR'] == str(base/'mdl/hip')
-    assert plan.environment.set['REF_DIR'] == str(base/'mdl.alex/ref')
+    assert plan.context['destination'] == (base/'mdl.alex').as_posix()
+    assert plan.environment.set['HIP_DIR'] == (base/'mdl.alex/hip').as_posix()
+    assert plan.environment.set['MDL_HIP_DIR'] == (base/'mdl/hip').as_posix()
+    assert plan.environment.set['REF_DIR'] == (base/'mdl.alex/ref').as_posix()
     assert not [d for d in plan.diagnostics if d['context'] != 'project']
     assert before == (repo.path.read_bytes(), Path.cwd(), dict(os.environ))
     assert not any(k.startswith(('HOUDINI','HFS')) for k in plan.environment.set)
@@ -94,7 +94,7 @@ def test_incomplete_structure_and_transition(scene):
     (base/'mdl/hip').rmdir()
     plan = resolver.resolve(ResolveRequest('demo','chr00001'))
     assert 'HIP_DIR' not in plan.environment.set
-    assert any(d['path']==str(base/'mdl/hip') for d in plan.diagnostics)
+    assert any(d['path']==(base/'mdl/hip').as_posix() for d in plan.diagnostics)
     assert not (base/'mdl/hip').exists()
     (Path(project['root'])/'logs').rmdir()
     project_plan = resolver.resolve(ResolveRequest('demo'), CallerContext(environment=plan.environment.set))
@@ -113,8 +113,8 @@ def test_disabled_paths_and_ordered_overrides(scene):
         layout['disabled_directories'].extend(['workspace:textures','workspace:rndr'])
     update(repo, admin, project, edit)
     plan = resolver.resolve(ResolveRequest('demo','chr00001'))
-    assert plan.environment.set['WIP_DIR']==str(base/'mdl/wip')
-    assert plan.environment.set['MDL_WIP_DIR']==str(base/'mdl/dgn/wip')
+    assert plan.environment.set['WIP_DIR']==(base/'mdl/wip').as_posix()
+    assert plan.environment.set['MDL_WIP_DIR']==(base/'mdl/dgn/wip').as_posix()
     assert 'TX_DIR' not in plan.environment.set and 'GEO_DIR' not in plan.environment.set
 
 
@@ -146,7 +146,7 @@ def test_symlink_containment(scene, tmp_path):
     with pytest.raises(ResolutionError, match='escapes'): resolver.resolve(ResolveRequest('demo','chr00001'))
     (base/'mdl/hip').unlink()
     (base/'mdl/hip').symlink_to(base/'mdl.alex/hip')
-    assert resolver.resolve(ResolveRequest('demo','chr00001')).environment.set['HIP_DIR']==str(base/'mdl/hip')
+    assert resolver.resolve(ResolveRequest('demo','chr00001')).environment.set['HIP_DIR']==(base/'mdl/hip').as_posix()
     (base/'mdl/hip').unlink()
     (base/'mdl/hip').symlink_to(base/'nonexistent')
     with pytest.raises(ResolutionError, match='Dangling'): resolver.resolve(ResolveRequest('demo','chr00001'))
@@ -165,7 +165,7 @@ def test_custom_layout_and_old_snapshot(scene):
     before=repo.path.read_bytes()
     plan=resolver.resolve(ResolveRequest('demo','chr00001'))
     assert plan.context['destination']==str(base/'shared/model')
-    assert plan.environment.set['HIP_DIR']==str(base/'shared/model/hip')
+    assert plan.environment.set['HIP_DIR']==(base/'shared/model/hip').as_posix()
     assert before==repo.path.read_bytes()
 
 
@@ -192,7 +192,7 @@ def test_admin_mapping_save_reopen_and_resolve(scene):
     data.update(layout=json.dumps(layout),revision=3,csrf=csrf)
     assert client.post(url,data=data).status_code==302
     assert 'REFERENCE_DIR' in client.get(url).text
-    assert resolver.resolve(ResolveRequest('demo')).environment.set['REFERENCE_DIR']==str(Path(project['root'])/'ref')
+    assert resolver.resolve(ResolveRequest('demo')).environment.set['REFERENCE_DIR']==(Path(project['root'])/'ref').as_posix()
     assert client.post(url,data=data).status_code==409
     layout['export_mappings'][-1]['directory']='../escape';data.update(layout=json.dumps(layout),revision=4)
     assert client.post(url,data=data).status_code==400

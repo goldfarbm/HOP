@@ -54,7 +54,7 @@ def test_entities_and_shared_subtrees(setup):
     assert pro.plan(shot).conflicts
     root=scaffold(setup)
     plan=pro.plan(shot)
-    assert str(root/'epd/0001') in plan.paths
+    assert (root/'epd/0001').as_posix() in plan.paths
     assert pro.apply(plan).success
     assert (root/'epd/0001/002_003/rndr/submits/delivery').is_dir()
     task=pro.plan(request(p,'task',episode='1',sequence='2',shot='3',task='lighting'))
