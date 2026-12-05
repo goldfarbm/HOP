@@ -6,6 +6,7 @@ if os.name == 'posix':
 else:  # Windows
     import msvcrt
 import tempfile
+import time
 from contextlib import contextmanager
 from copy import deepcopy
 from datetime import datetime, timedelta, timezone
@@ -19,6 +20,11 @@ from .credentials import (AuthorizationError, LockedOutError, hash_password, ver
                           SECRET_NAME)
 
 DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / 'config'
+
+# Windows contention bound for the write lock (seconds, wall clock). msvcrt.locking(LK_LOCK)
+# gives up after ~10 s by itself; the retry loop below extends the wait, then raises a
+# diagnostic instead of hanging forever. POSIX flock keeps its blocking semantics.
+LOCK_TIMEOUT_SECONDS = 30.0
 
 class StrictLoader(yaml.SafeLoader):
     def compose_node(self, parent, index):
@@ -110,8 +116,19 @@ class ConfigRepository:
             if os.name == 'posix':
                 fcntl.flock(handle, fcntl.LOCK_EX)
             else:
-                handle.seek(0)
-                msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                deadline = time.monotonic() + LOCK_TIMEOUT_SECONDS
+                while True:
+                    try:
+                        handle.seek(0)
+                        msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError as exc:
+                        if time.monotonic() >= deadline:
+                            raise ValidationError(
+                                'Cannot acquire the write lock ' + str(self.directory / '.write.lock') +
+                                ' within ' + str(int(LOCK_TIMEOUT_SECONDS)) + ' seconds; another process '
+                                'may be holding it or the directory is unreachable.') from exc
+                        time.sleep(0.25)
             try:
                 yield
             finally:
