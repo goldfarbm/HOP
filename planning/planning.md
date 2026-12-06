@@ -201,6 +201,7 @@ Checklist (all complete December 5, 2026):
 - [x] Step 7 — live Windows-host drill (fresh install, web flow, PowerShell, SMB); owner-interactive items clean; commit `351b828`.
 - [x] Step 7a — config-reachability defect fix + 13 regression tests; suite 288/41; commit `3f6fdca`.
 - [x] Step 8 — documentation set, this section, and the report; suite re-run green.
+- [x] Post-publication — first GitHub Actions run (repo now on github.com/goldfarbm/HOP after an identity rewrite of all milestone commits): two defects found and fixed — the legacy-export test's gitignored-file dependency (tracked derived fixture) and interpreter-version-dependent `Path.exists()` semantics behind the reachability probe (Windows-gated routing fix; 294/41 on both CPython 3.13.18 and 3.14.3). Details in the report's post-publication section.
 
 Evidence: [Windows verification](../reports/windows_verification.md) and the per-step reports (`windows_step1_paths.md` … `windows_step7_drill.md`).
 
