@@ -1,8 +1,8 @@
 # Plan: Windows-native support — path model, provisioning, and PowerShell shell
 
-**Draft for owner review — December 5, 2026. Not approved; no step proceeds without an explicit GO.**
+**Owner-approved December 5, 2026 — all 12 decisions approved as proposed; one owner substitution within decision 1: the drill interpreter is CPython 3.14.3 (no 3.13 installed on the drill box; CI pins 3.13). Milestone completed December 5, 2026 — see [reports/windows_verification.md](../reports/windows_verification.md).**
 
-## Proposed owner decisions (pending approval)
+## Owner decisions (approved December 5, 2026)
 
 | # | Decision |
 |---|---|

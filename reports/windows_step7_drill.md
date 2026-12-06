@@ -148,7 +148,13 @@ the owner at the keyboard (~3 minutes):
    fallback dialog (decision 9) should open, and a selection should fill the
    root field.
 
-Results to be appended to this report when provided.
+### Owner-interactive results (December 5, 2026)
+
+Both items completed by the owner at the keyboard on this host: everything
+looked and behaved normally. Browser pass — sign-in, project list,
+directories page, and members page rendered correctly. Folder dialog — the
+tkinter **Browse…** picker opened and a selection filled the root field.
+The drill is therefore complete; no items remain pending.
 
 ## Cleanup record
 

@@ -21,7 +21,7 @@ Examples use an Administrator account `admin`, artist users `alice` and `bob`, a
 3. Port already taken: the command exits non-zero, names the port, and suggests an alternative, for example `hop-admin --port 8766`. It never picks a port for you.
 4. Stop: Ctrl+C.
 
-Optional login autostart (documented optional; not implemented by HOP): a systemd user unit on Ubuntu 24+ or a login item on macOS running `hop-admin`. Keep it single-user — exactly one OS account runs the server.
+Optional login autostart (documented optional; not implemented by HOP): a systemd user unit on Ubuntu 24+, a login item on macOS, or a scheduled task at logon / Startup-folder shortcut on Windows running `hop-admin`. Keep it single-user — exactly one OS account runs the server.
 
 ## First-run setup (one-time)
 
@@ -79,7 +79,7 @@ On `/users/<id>`: new + confirm, then submit. No current password is needed. The
 ### Create a project
 
 1. Open `/projects/new`.
-2. Enter name, permanent code (for example `demo`), type (film or episodic), and the absolute root directory — **Browse…** on macOS, or type it. The root's parent must already exist.
+2. Enter name, permanent code (for example `demo`), type (film or episodic), and the absolute root directory — **Browse…** on macOS or Windows, or type it (on Windows builds a UNC path such as `\\server\share\project` is also valid; the share must already be connected). The root's parent must already exist.
 3. Choose the starter template and customize: asset types, tasks, naming patterns, padding, optional directory groups, relative paths, environment export mappings, and literal environment settings.
 4. Save — configuration only; no production directories are created.
 
@@ -181,4 +181,4 @@ os.replace(tmp, path)
 
 ## Boundaries
 
-Local control only — this guards a shared workstation against casual misuse, not a hostile local user. One OS account runs the server; one user per machine; one Administrator at a time. Windows is not a supported runtime (WSL is the host). Houdini/DCC and network shares are out of scope. See the [Administrator guide](admin_readme.md#scope) for full scope.
+Local control only — this guards a shared workstation against casual misuse, not a hostile local user. One OS account runs the server; one user per machine; one Administrator at a time. Windows 10/11 is a supported native runtime (WSL remains an alternative); project roots and the configuration folder may live on mounted network shares within the single-client boundary. Houdini/DCC hosting remains out of scope. See the [Administrator guide](admin_readme.md#scope) for full scope.

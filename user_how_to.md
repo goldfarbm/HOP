@@ -12,8 +12,15 @@ Examples use a film project with code `demo` (add `--episode 1` for episodic pro
    .venv/bin/hop init bash > ~/hop.bash     # or zsh, or tcsh
    ```
 
-2. Source it now: `source ~/hop.bash`.
-3. Add the same `source ~/hop.bash` line to your own rc file (`~/.bashrc`, `~/.zshrc`, or `~/.tcshrc`). HOP never edits startup files — this is a manual, per-user step.
+   On Windows, generate the PowerShell wrapper and dot-source it:
+
+   ```powershell
+   .venv\Scripts\hop init powershell > $HOME\hop.ps1
+   . $HOME\hop.ps1
+   ```
+
+2. Source it now: `source ~/hop.bash` (PowerShell: `. $HOME\hop.ps1`).
+3. Add the same line to your own startup file (`~/.bashrc`, `~/.zshrc`, `~/.tcshrc`, or your PowerShell `$PROFILE`). HOP never edits startup files — this is a manual, per-user step.
 
 ## Web: sign in and manage your own account
 
@@ -30,7 +37,7 @@ What a non-Admin can do in the web interface: see the projects they belong to (o
 
 Your account has an optional **OS-account mapping**: the OS login name your Admin ties to your HOP account on a machine. It is not a password, and you cannot set or change it — an Admin does.
 
-- When you run `hop` as the OS account that matches your mapping (exactly, case-sensitive), HOP selects **your** workspace instead of the shared one.
+- When you run `hop` as the OS account that matches your mapping (exactly — an exact, case-sensitive string match on every platform, Windows included), HOP selects **your** workspace instead of the shared one.
 - With no mapping — or no unique match for your OS login — `hop` uses the **shared workspace** and prints: `No unique active OS-account mapping; shared workspace fallback is available.` That is configuration state, not an error; your shell still works.
 - The mapping only chooses the workspace; it grants no project access and changes no file ownership.
 
@@ -65,9 +72,9 @@ These never write. Exit codes: 0 ok, 1 error, and 2 for `check` when the audit r
 
 ## Use a different configuration directory
 
-- Per shell session: `export HOP_CONFIG_DIR=/absolute/config` before running `hop …`
+- Per shell session: `export HOP_CONFIG_DIR=/absolute/config` before running `hop …` (PowerShell: `$env:HOP_CONFIG_DIR = 'C:\path\to\config'`)
 - Per command (wrapper form): `hop --config-dir /absolute/config demo`
-- Raw CLI: `.venv/bin/hop --config-dir /absolute/config projects`
+- Raw CLI: `.venv/bin/hop --config-dir /absolute/config projects` (Windows: `.venv\Scripts\hop --config-dir C:\path\to\config projects`; a UNC path also works if the share is connected)
 
 ## Diagnostics you may see (expected)
 

@@ -15,7 +15,11 @@ python3 -m venv .venv
 
 Open [HOP Administrator](http://127.0.0.1:8765). The server binds to `127.0.0.1`; after the one-time first-run setup, every page requires a signed-in Administrator. Keep this as a local tool. Stop it with Ctrl+C. Debug mode is disabled.
 
-Python 3.9 or later is required. The current file lock uses POSIX `fcntl` (macOS/Linux). The source checkout and editable install are the supported deployment for this milestone. The tested dependency versions are recorded in `requirements-lock.txt`.
+On Windows, the same commands use the venv's Scripts directory: `.venv\Scripts\python -m pip install -e '.[test]'` and `.venv\Scripts\hop-admin` (see the [readme](readme.md) for the full Windows install).
+
+Python 3.9 or later is required. The current file lock uses POSIX `fcntl` on macOS/Linux and `msvcrt` locking with a bounded 30-second retry and a naming diagnostic on Windows builds. The source checkout and editable install are the supported deployment for this milestone. The tested dependency versions are recorded in `requirements-lock.txt`.
+
+If `--config-dir` points at a network location that is unreachable — a dead host, a missing share, a vanished name, or a rejected sign-in — startup and the CLIs fail closed with a diagnostic naming the directory rather than offering first-run setup against it (Windows builds probe share reachability explicitly; a genuinely empty new folder is still the normal fresh start).
 
 Optional arguments:
 
@@ -27,7 +31,7 @@ The default configuration folder is resolved from the source location, not the c
 
 ## Workflows
 
-**Projects:** on macOS, **Browse…** beside Root directory opens a native folder dialog on the local Admin server’s desktop. Selection fills the absolute path; cancelling preserves the field. You can still type a path manually, including a directory to create later. Other platforms currently use manual entry.
+**Projects:** **Browse…** beside Root directory opens a native folder dialog on the local Admin server’s desktop (macOS) or a standard folder picker (Windows builds). Selection fills the absolute path; cancelling preserves the field. You can still type a path manually, including a directory to create later. Other platforms currently use manual entry. On Windows builds the root may also be drive-absolute (`C:\...` or `C:/...`) or a UNC path (`\\server\share\...`); roots are stored internally in slash form, and a share must be connected before saving or creating directories — HOP does not mount shares.
 
 Choose Add project, enter name, permanent code, film/episodic type, and absolute root directory. The matching template supplies the layout. Customize its name, asset types, task names, naming patterns, padding, and directory entries. Check/uncheck optional directories; add/remove relative paths. The layout preview updates as fields change. Save stores configuration only. Once saved, select **Create directories** for filesystem preview and explicit application. Create the project scaffold first, then its production entities.
 
@@ -95,7 +99,7 @@ A user record has an optional **System username** field — the OS-account mappi
 Rules:
 
 - **Unique across active users.** Saving a second *active* user with an already-mapped, non-empty `system_username` is a hard error that names the holder: `System username is already mapped to active user '<holder>'; unmap it there first or choose another account.` Uniqueness is among *active* users only — archiving a user releases its mapping, so a mapping can be reassigned after archive. Empty values are unconstrained (any number of users may be unmapped), and re-saving a user to its own existing value is always allowed.
-- **Case-sensitive** (POSIX semantics). A mapping of `goldfarb` does not match a caller `Goldfarb`; the miss degrades to the shared workspace with a diagnostic instead of a silent near-match.
+- **Exact, case-sensitive string match on every platform**, Windows builds included — this comparison is not a filesystem path check and does not follow the case-insensitive path policy Windows builds apply to directory containment. A mapping of `goldfarb` does not match a caller `Goldfarb`; the miss degrades to the shared workspace with a diagnostic instead of a silent near-match.
 - **No OS-account existence check.** HOP never checks whether the mapped name is a real account: the server's account table knows nothing about the client machine where `hop` runs. The rule is that the mapping must equal the OS login name on the machine where `hop` runs.
 - **Workspace selection only.** Mapping chooses the workspace a resolution uses (selected vs shared). It grants no project access, sets no permissions, and never changes ownership — `chown`/group policy remains deferred (this milestone's decision #4).
 - **Legacy ambiguity degrades, it does not fail.** A configuration created before the save-time rule may already carry a duplicate mapping. Such a config still loads and runs; the affected caller simply falls back to the shared workspace with a `user_mapping_missing`/`user_mapping_ambiguous` diagnostic (the same notice a user may see in the shell). The save-time rule only prevents *creating* new ambiguity through the Admin UI; it does not reject a legacy file.
@@ -185,7 +189,7 @@ Upgrading an existing configuration to a newer HOP build is an Administrator mac
    .venv/bin/pip install -e .
    ```
 
-   The editable reinstall re-binds `hop`/`hop-admin` to this installation's Python. If the checkout or venv moved, regenerate the shell wrappers (`hop init bash|zsh|tcsh`).
+   The editable reinstall re-binds `hop`/`hop-admin` to this installation's Python. If the checkout or venv moved, regenerate the shell wrappers (`hop init bash|zsh|tcsh|powershell`).
 5. **Start and verify.** Run `hop-admin`, then confirm: web sign-in works, `hop projects` lists the projects, `hop check <project>` is clean, one navigation (`hop <project>` then `hop leave`) applies and restores, and the version output matches the new build.
 6. **Record it.** Note the date, version, and the configuration's resulting `schema_version` and `revision`. The version never decreases; the first write over a legacy file bumps it forward and snapshots the prior state to `config/history/`.
 
@@ -205,7 +209,7 @@ Deferred: per-asset permissions, group management, Supervisor/Lead divergence, H
 
 Tests use temporary folders and cover persistence/reload, no production writes, immutable/reserved identities, archival, layout validation/isolation, concurrent saves, failed commits, malformed YAML, browser form endpoints/CSRF, verified-user sign-in, lockout, session revocation, password set/change/reset, and per-project role guards, membership, and shell access gating.
 
-Interactive browser checks use an isolated configuration directory, not the user's actual `config/`. See `reports/phase1-verification.md` for the checked workflows, `reports/verified_user_verification.md` for the verified-user milestone, `reports/roles_verification.md` for the roles milestone, and `reports/password_reset_verification.md` for the password reset item, and `reports/deployment_verification.md` for the deployment verification.
+Interactive browser checks use an isolated configuration directory, not the user's actual `config/`. See `reports/phase1-verification.md` for the checked workflows, `reports/verified_user_verification.md` for the verified-user milestone, `reports/roles_verification.md` for the roles milestone, and `reports/password_reset_verification.md` for the password reset item, `reports/deployment_verification.md` for the deployment verification, and `reports/windows_verification.md` for the Windows-native milestone.
 
 ## Context exports (Phases 3 and 4)
 
