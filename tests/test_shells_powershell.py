@@ -270,7 +270,10 @@ def test_powershell_enter_switch_failure_leave_roundtrip(tmp_path, workspace):
     first, repeat, task, failed, other, left, again = snaps
     assert first['status'] == 0 and first['env']['REVIEW_MODE'] == literal
     assert repeat['env']['PATH'] == first['env']['PATH']
-    assert first['env']['PATH'].split(';').count(first['env']['PROJ_DIR']+'/bin') == 1
+    # Split on the host separator: transition() prepends with the real
+    # os.pathsep (';' on Windows, ':' on Linux/macOS pwsh runners), so the
+    # assertion must not hardcode the Windows dialect (first CI run failure).
+    assert first['env']['PATH'].split(os.pathsep).count(first['env']['PROJ_DIR']+'/bin') == 1
     assert task['env']['REVIEW_MODE'] == 'shot value'
     assert norm(task['env']['HIP_DIR']) == norm(task['env']['TASK_DIR']) == norm(task['cwd'])
     assert task['env']['TASK_SETTING'].startswith('$(touch ')
