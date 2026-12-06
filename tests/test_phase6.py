@@ -148,8 +148,12 @@ def test_missing_root_and_archived_project(tmp_path):
 
 def test_static_legacy_export_comparison():
     from hop.exports import default_mappings
-    legacy = (Path(__file__).resolve().parents[1]/'legacy_reference/hop').read_text()
-    exported = set(re.findall(r'setenv\s+([A-Z_]+)', legacy))
+    # legacy_reference/ is never committed (deployment-milestone decision), so the
+    # audit compares against a fixture derived from it: every `setenv NAME` the
+    # legacy hop script exports. Regeneration recipe is in the fixture header.
+    fixture = Path(__file__).resolve().parent/'fixtures'/'legacy_hop_setenv.txt'
+    exported = {line.strip() for line in fixture.read_text().splitlines()
+                if line.strip() and not line.startswith('#')}
     current = {r['variable'] for r in default_mappings()}
     # BOARDS_DIR is an intentional directory-builder-derived addition.
     assert current - exported == {'BOARDS_DIR'}
