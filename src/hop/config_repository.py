@@ -148,11 +148,15 @@ class ConfigRepository:
     def _config_absent(self):
         """Confirm the config directory is genuinely absent; raise when unreachable.
 
-        ``Path.exists()`` swallows every OSError into ``False``, so on Windows an
-        unreachable UNC share (WinError 53/64/67, auth failures) is
-        indistinguishable from a fresh install unless the directory is re-probed
-        and the Win32 code inspected. Genuinely absent paths (WinError 2/3) keep
-        returning a fresh state. POSIX behavior is deliberately unchanged.
+        On CPython 3.14+ ``Path.exists()`` swallows every OSError into
+        ``False``; on 3.13 and earlier it re-raises everything outside its
+        internal ignore-whitelist (CI pins 3.13 — verified: the swallow-vs-raise
+        difference is interpreter-version dependent, not OS dependent). Either
+        way, on Windows an unreachable UNC share (WinError 53/64/67, auth
+        failures) must not be mistaken for a fresh install, so ``read()``
+        routes both flavors here and the directory is re-probed with the Win32
+        code inspected. Genuinely absent paths (WinError 2/3) keep returning a
+        fresh state. POSIX behavior is deliberately unchanged on every version.
         """
         if os.name != 'nt':
             return
@@ -170,7 +174,16 @@ class ConfigRepository:
                 + str(self.directory) + ' (' + str(exc) + ')') from exc
 
     def read(self):
-        if not self.path.exists():
+        try:
+            state_present = self.path.exists()
+        except OSError:
+            if os.name != 'nt':
+                raise  # POSIX behavior byte-identical on every interpreter version
+            # Python <= 3.13 pathlib re-raises non-whitelisted errors from
+            # exists() (3.14+ swallows them); route the raise-flavor into the
+            # probe so unreachable-config detection is version-independent.
+            state_present = False
+        if not state_present:
             self._config_absent()  # raises when the directory is unreachable, not absent
             return {'schema_version': 1, 'revision': 0, 'updated_at': None, 'projects': [], 'users': []}
         try:

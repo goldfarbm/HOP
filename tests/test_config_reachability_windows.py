@@ -71,6 +71,26 @@ def test_absent_codes_stay_fresh(nt_repo, monkeypatch, code):
     assert nt_repo.read()['revision'] == 0
 
 
+@pytest.mark.parametrize('code,expect_fresh', [(53, False), (64, False), (67, False), (1326, False), (2, True), (3, True)])
+def test_exists_raising_directly_routes_to_probe(nt_repo, monkeypatch, code, expect_fresh):
+    # CPython <= 3.13 pathlib re-raises everything outside its internal
+    # ignore-whitelist from exists() instead of swallowing it into False
+    # (3.14+ swallows every OSError; CI pins 3.13). read() must route that
+    # raise-flavor into the probe as well, so the contract — ValidationError
+    # for unreachable, fresh for absent — holds on every interpreter version.
+    # Pinned hermetically here; reproduced for real on 3.13.18 when the first
+    # GitHub Actions run failed identically on all three OSes.
+    def boom(*args, **kwargs):
+        raise OSError(code, 'simulated WinError ' + str(code))
+    monkeypatch.setattr(Path, 'exists', boom)
+    monkeypatch.setattr(Path, 'stat', _raise_stat(code))
+    if expect_fresh:
+        assert nt_repo.read()['revision'] == 0
+    else:
+        with pytest.raises(ValidationError, match='unreachable or unavailable'):
+            nt_repo.read()
+
+
 def test_reachable_directory_without_state_file_stays_fresh(nt_repo, monkeypatch):
     # The probe's stat succeeds (directory reachable) — only the state file is absent.
     nt_repo.directory.mkdir(parents=True)
