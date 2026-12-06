@@ -285,7 +285,10 @@ def test_powershell_enter_switch_failure_leave_roundtrip(tmp_path, workspace):
     assert other['env']['REVIEW_MODE'] == 'before' and other['env']['ORIGINAL_EMPTY'] == ''
     assert 'TASK_SETTING' not in other['env'] and 'TASK_DIR' not in other['env']
     other_root = repo.read()['projects'][1]['root'].replace('\\', '/')
-    assert other['env']['PATH'] == other_root+'/bin;'+str(tmp_path/'fakebin')
+    # Host separator again: this integration test reads the real environment,
+    # so the expected PATH must not hardcode the Windows ';' dialect
+    # (second CI-run failure on the pwsh-equipped ubuntu/macos runners).
+    assert other['env']['PATH'] == other_root+'/bin'+os.pathsep+str(tmp_path/'fakebin')
     assert left['env']['PROJ_DIR'] == 'original project'
     assert left['env']['PATH'] == str(tmp_path/'fakebin')
     assert left['env']['REVIEW_MODE'] == 'before' and left['env']['ORIGINAL_EMPTY'] == ''
