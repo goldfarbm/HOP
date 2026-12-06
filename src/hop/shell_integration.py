@@ -191,7 +191,12 @@ def initialization(shell):
     """Generate a sourceable script bound to this Python installation."""
     python = str(Path(sys.executable).absolute())
     if shell=='powershell':
-        # $env:TEMP replaces /usr/bin/mktemp. The result travels in
+        # [System.IO.Path]::GetTempPath() replaces /usr/bin/mktemp and is the
+        # cross-platform temp directory on every PowerShell version (pwsh 7 on
+        # Linux/macOS included — $env:TEMP is a Windows-only convention and is
+        # undefined there, which made the function fail before invoking Python;
+        # caught by the first GitHub Actions run on ubuntu/macos runners).
+        # The result travels in
         # $global:LASTEXITCODE because PowerShell functions have no bash-style
         # exit status; an empty transport file (help/inspection paths) means
         # "nothing to apply" and succeeds, mirroring sourcing an empty file.
@@ -199,7 +204,7 @@ def initialization(shell):
         # test stdout, which is empty by contract (diagnostics go to stderr).
         return '''# HOP PowerShell session integration; dot-source this file from your $PROFILE.
 function hop {
-    $hopFile = Join-Path $env:TEMP ('hop-shell-' + [guid]::NewGuid().ToString('N') + '.ps1')
+    $hopFile = Join-Path ([System.IO.Path]::GetTempPath()) ('hop-shell-' + [guid]::NewGuid().ToString('N') + '.ps1')
     $hopResult = 1
     try {
         & '''+quote(python,'powershell')+''' -m hop.shell_cli --shell powershell --output $hopFile -- @args

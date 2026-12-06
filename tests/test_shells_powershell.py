@@ -90,7 +90,9 @@ def test_render_smoke_all_shells(shell):
 def test_initialization_powershell():
     script = initialization('powershell')
     assert 'function hop {' in script
-    assert '$env:TEMP' in script and '/usr/bin/mktemp' not in script
+    # GetTempPath(), not $env:TEMP: the latter is a Windows-only convention,
+    # undefined on Linux/macOS pwsh (first CI run failure on those runners).
+    assert '[System.IO.Path]::GetTempPath()' in script and '/usr/bin/mktemp' not in script
     assert '-m hop.shell_cli --shell powershell --output $hopFile -- @args' in script
     # `if (& cmd)` would test stdout, not the exit code; the wrapper must not.
     assert 'if ($LASTEXITCODE -eq 0) {' in script
