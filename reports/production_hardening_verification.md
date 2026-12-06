@@ -16,7 +16,7 @@ Verified the two items the deployment milestone deferred: the `system_username` 
 | 8 | One milestone report with two workstream sections (this file) |
 | 9 | Workflow: plan first; per-step work with a report to the owner and an explicit GO before the next step |
 
-## Step 1 — save-time uniqueness (commit `e4faedc`)
+## Step 1 — save-time uniqueness (commit `8e9c87b`)
 
 - `AdminService.save()` in `src/hop/config_repository.py`: for a `users` save carrying a non-empty `system_username`, reject the save if another **active** user already holds that value — checked under the repository lock, in the same layer as username reservation. Error: `System username is already mapped to active user '<holder>'; unmap it there first or choose another account.`
 - Semantics verified: re-saving a user to its own existing value is allowed; archiving the holder releases the mapping so another active user can claim it; empty values stay unconstrained (any number of unmapped users save fine).
@@ -25,7 +25,7 @@ Verified the two items the deployment milestone deferred: the `system_username` 
 - Tests: new test in `tests/test_admin.py` (second active user with the same mapping → `ValidationError` naming the holder; self-resave allowed; archive-releases; empty OK). `tests/test_resolution.py` re-pointed: its ambiguous pair is now created with a direct state edit under the repository lock — the same offline-edit seam the recovery procedure uses — since the save path no longer creates ambiguity; it still asserts the shared-workspace fallback plus the `user_mapping_ambiguous` diagnostic.
 - Suite: **196 passed** (195 baseline + 1 new).
 
-## Step 2 — upgrade/rollout compatibility tests (commit `d443fe9`)
+## Step 2 — upgrade/rollout compatibility tests (commit `14eb35b`)
 
 New `tests/test_upgrade.py` (5 tests) proving "old file, new code":
 

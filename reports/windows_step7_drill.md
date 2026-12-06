@@ -110,7 +110,7 @@ This mirrors the plan's decision-5 documented-not-executed precedent
 (WinError 53 via the Step 7a fix) both fail cleanly with `state.yaml` intact
 throughout (re-verified after every probe, revision stable at 8).
 
-## Defect found — fixed as Step 7a (commit `8850a55`)
+## Defect found — fixed as Step 7a (commit `3f6fdca`)
 
 **`ConfigRepository.read()` treated an unreachable config directory as a fresh
 configuration.** `Path.exists()` swallows every OSError into `False`, so
@@ -168,7 +168,7 @@ The drill is therefore complete; no items remain pending.
 
 ## Findings summary
 
-- **1 defect found and fixed** (Step 7a, commit `8850a55`, 13 regression tests).
+- **1 defect found and fixed** (Step 7a, commit `3f6fdca`, 13 regression tests).
 - 0 other defects. Observations: `LK_LOCK` retry overshoot beyond the 30 s
   budget by one internal cycle (bounded, cosmetic); stale registry
   `ProductName` string (informational); `hop check` requires a project

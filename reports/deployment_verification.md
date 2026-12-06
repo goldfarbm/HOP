@@ -25,13 +25,13 @@ Verified that HOP installs, runs, and operates on the supported targets under th
 | 17 | Last-resort sole-Admin recovery: offline new scrypt credential into `state.yaml`; documented and drilled |
 | 18 | `legacy_reference/` not committed (post-approval owner instruction); ignored, left in place |
 
-## Step 1 — git repository (commit `b65b82a`)
+## Step 1 — git repository (commit `a4cf364`)
 
 - `git init` at the repository root (branch `main`); initial commit of the clean tree: source, shell, Admin templates, tests, reports, planning, readmes, and `config/README.md` (74 files).
 - `.gitignore` additions: `nul`, `pip_out.txt`, `pip_show.txt` (stray artifacts — ignored, not deleted) and `legacy_reference/` (decision #18). `config/` remains ignored except `README.md`.
 - **Self-decided, flagged:** repo-local commit identity `HOP Developer <hop@localhost>` — no machine git identity was configured for this work.
 
-## Step 2 — port behavior (commit `cb7f0bc`)
+## Step 2 — port behavior (commit `708b47d`)
 
 - `main()` in `src/hop/admin/app.py` now pre-binds `127.0.0.1:<port>` before serving. On `OSError` it prints, to stderr:
 
