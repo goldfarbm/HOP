@@ -26,6 +26,13 @@ DEFAULT_CONFIG = Path(__file__).resolve().parents[2] / 'config'
 # diagnostic instead of hanging forever. POSIX flock keeps its blocking semantics.
 LOCK_TIMEOUT_SECONDS = 30.0
 
+# Win32 codes for "genuinely absent": ERROR_FILE_NOT_FOUND (2) and
+# ERROR_PATH_NOT_FOUND (3). Step 7 drill evidence: a missing leaf under a
+# *reachable* share reports 2, while a dead host reports 53, a vanished
+# network name 64, and a missing share 67 — so this set is what separates a
+# fresh configuration from an unreachable one on Windows.
+_ABSENT_WINERRORS = frozenset({2, 3})
+
 class StrictLoader(yaml.SafeLoader):
     def compose_node(self, parent, index):
         if self.check_event(yaml.AliasEvent):
@@ -138,8 +145,33 @@ class ConfigRepository:
                     handle.seek(0)
                     msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
 
+    def _config_absent(self):
+        """Confirm the config directory is genuinely absent; raise when unreachable.
+
+        ``Path.exists()`` swallows every OSError into ``False``, so on Windows an
+        unreachable UNC share (WinError 53/64/67, auth failures) is
+        indistinguishable from a fresh install unless the directory is re-probed
+        and the Win32 code inspected. Genuinely absent paths (WinError 2/3) keep
+        returning a fresh state. POSIX behavior is deliberately unchanged.
+        """
+        if os.name != 'nt':
+            return
+        try:
+            self.directory.stat()
+            return  # directory reachable; the state file itself is simply absent
+        except OSError as exc:
+            code = getattr(exc, 'winerror', None)
+            if code is None:
+                code = exc.errno
+            if code in _ABSENT_WINERRORS:
+                return
+            raise ValidationError(
+                'Configuration directory is unreachable or unavailable: '
+                + str(self.directory) + ' (' + str(exc) + ')') from exc
+
     def read(self):
         if not self.path.exists():
+            self._config_absent()  # raises when the directory is unreachable, not absent
             return {'schema_version': 1, 'revision': 0, 'updated_at': None, 'projects': [], 'users': []}
         try:
             if self.path.stat().st_size > 5_000_000:
