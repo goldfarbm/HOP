@@ -13,7 +13,7 @@ from hop.models import ValidationError
 from hop.resolution import Resolver, ResolveRequest
 from hop.shell_integration import initialization, quote, transition, read_state, STATE_VARIABLE
 from hop.admin.app import create_app
-from conftest import bootstrap
+from conftest import bootstrap, require_shell
 
 SHELLS=['bash','zsh','tcsh']
 
@@ -60,6 +60,7 @@ def session(tmp_path,shell,repo,commands,environment=None,start=None):
 
 @pytest.mark.parametrize('shell',SHELLS)
 def test_hop_switch_failure_leave_and_literal_roundtrip(tmp_path,workspace,shell):
+    require_shell(shell)
     repo,literal=workspace
     snaps,result=session(tmp_path,shell,repo,[
         'hop demo',('snap','first'),'hop demo',('snap','repeat'),
@@ -90,6 +91,7 @@ def test_hop_switch_failure_leave_and_literal_roundtrip(tmp_path,workspace,shell
 
 @pytest.mark.parametrize('shell',SHELLS)
 def test_leave_returns_to_pre_hop_directory(tmp_path,workspace,shell):
+    require_shell(shell)
     repo,_=workspace
     origin=tmp_path/'origin';origin.mkdir()
     root=repo.read()['projects'][0]['root']
@@ -105,6 +107,7 @@ def test_leave_returns_to_pre_hop_directory(tmp_path,workspace,shell):
 
 @pytest.mark.parametrize('shell',SHELLS)
 def test_leave_refuses_a_deleted_origin(tmp_path,workspace,shell):
+    require_shell(shell)
     repo,_=workspace
     origin=tmp_path/'origin';origin.mkdir()
     root=repo.read()['projects'][0]['root']
@@ -119,6 +122,7 @@ def test_leave_refuses_a_deleted_origin(tmp_path,workspace,shell):
 
 @pytest.mark.parametrize('shell',SHELLS)
 def test_three_command_forms_and_inspection_do_not_apply(tmp_path,workspace,shell):
+    require_shell(shell)
     repo,_=workspace
     snaps,_=session(tmp_path,shell,repo,[
         'hop demo --sequence 2 --shot 10',('snap','long'),
@@ -134,6 +138,7 @@ def test_three_command_forms_and_inspection_do_not_apply(tmp_path,workspace,shel
 
 @pytest.mark.parametrize('shell',SHELLS)
 def test_preexisting_bin_and_user_path_changes_survive(tmp_path,workspace,shell):
+    require_shell(shell)
     repo,_=workspace;root=repo.read()['projects'][0]['root'];path='/usr/bin:'+root+'/bin:/bin'
     add='setenv PATH "/custom:$PATH"' if shell=='tcsh' else 'export PATH="/custom:$PATH"'
     snaps,_=session(tmp_path,shell,repo,['hop demo',('snap','first'),add,'hop other','hop leave',('snap','left')],{'PATH':path})
@@ -144,6 +149,7 @@ def test_preexisting_bin_and_user_path_changes_survive(tmp_path,workspace,shell)
 @pytest.mark.parametrize('shell',['bash','zsh'])
 @pytest.mark.parametrize('declaration',['readonly REVIEW_MODE=locked','REVIEW_MODE=local; export -n REVIEW_MODE' ])
 def test_shell_local_or_readonly_conflict_prevents_changes(tmp_path,workspace,shell,declaration):
+    require_shell(shell)
     repo,_=workspace
     if shell=='zsh' and 'export -n' in declaration:declaration='typeset +x REVIEW_MODE; REVIEW_MODE=local'
     snaps,_=session(tmp_path,shell,repo,[declaration,('snap','before'),'hop demo',('snap','after')])
@@ -203,6 +209,7 @@ def test_admin_literal_preserves_whitespace_and_old_snapshots(workspace):
 
 @pytest.mark.parametrize('shell',SHELLS)
 def test_help_inactive_leave_and_failed_cd(tmp_path,workspace,shell):
+    require_shell(shell)
     from hop.shell_integration import render
     repo,_=workspace
     stale=tmp_path/('stale.'+shell)

@@ -12,7 +12,7 @@ from hop.layouts import starter
 from hop.models import ValidationError, ConflictError
 from hop.provisioning import Provisioner, ProvisionRequest
 from hop.admin.app import create_app
-from conftest import sign_in
+from conftest import sign_in, require_symlink
 
 @pytest.fixture
 def setup(tmp_path):
@@ -37,15 +37,24 @@ def scaffold(setup):
 def test_scaffold_preview_apply_idempotent_and_inheritance(setup):
     repo,admin,p,u,pro=setup;root=Path(p['root'])
     plan=pro.plan(request(p));assert not root.exists()
-    old=os.umask(0o027)
-    try: result=pro.apply(plan)
-    finally: os.umask(old)
+    # umask/mode semantics are POSIX-only; on Windows os.umask is a no-op and
+    # st_mode carries no permission bits (plan: chmod 0o600 is a documented
+    # no-op there), so the mode assertions are platform-gated while the
+    # apply/idempotency contract runs everywhere.
+    if os.name=='posix':
+        old=os.umask(0o027)
+        try: result=pro.apply(plan)
+        finally: os.umask(old)
+        assert root.stat().st_mode & 0o777 == 0o750
+    else:
+        result=pro.apply(plan)
     assert result.success and result.created and not result.failed
-    assert root.stat().st_mode & 0o777 == 0o750
-    os.chmod(root/'logs',0o700)
+    if os.name=='posix':
+        os.chmod(root/'logs',0o700)
     again=pro.apply(plan)
     assert not again.created and again.skipped==plan.paths
-    assert (root/'logs').stat().st_mode & 0o777==0o700
+    if os.name=='posix':
+        assert (root/'logs').stat().st_mode & 0o777==0o700
 
 
 def test_entities_and_shared_subtrees(setup):
@@ -106,7 +115,8 @@ def test_stale_config_archival_and_forged_paths(setup,tmp_path):
     assert not Path(p['root']).exists()
 
 
-def test_symlink_escape_internal_and_dangling(setup,tmp_path):
+def test_symlink_escape_internal_and_dangling(setup,tmp_path,can_symlink):
+    require_symlink(can_symlink)
     repo,admin,p,u,pro=setup;root=Path(p['root']);root.mkdir()
     outside=tmp_path/'outside';outside.mkdir()
     (root/'lib').symlink_to(outside,target_is_directory=True)
@@ -120,7 +130,8 @@ def test_symlink_escape_internal_and_dangling(setup,tmp_path):
     assert any('Dangling' in c for c in pro.plan(request(p)).conflicts)
 
 
-def test_swap_after_preview_and_during_apply(setup,tmp_path,monkeypatch):
+def test_swap_after_preview_and_during_apply(setup,tmp_path,monkeypatch,can_symlink):
+    require_symlink(can_symlink)
     repo,admin,p,u,pro=setup;root=Path(p['root']);root.mkdir();outside=tmp_path/'outside';outside.mkdir()
     plan=pro.plan(request(p));(root/'lib').symlink_to(outside,target_is_directory=True)
     with pytest.raises(ConflictError):pro.apply(plan)
@@ -204,7 +215,8 @@ def test_cli_preview_apply(setup,tmp_path):
     assert json.loads(result.stdout)['created']
 
 
-def test_project_root_symlink_rejected(setup,tmp_path):
+def test_project_root_symlink_rejected(setup,tmp_path,can_symlink):
+    require_symlink(can_symlink)
     repo,admin,p,u,pro=setup
     outside=tmp_path/'other-project';outside.mkdir()
     Path(p['root']).symlink_to(outside,target_is_directory=True)

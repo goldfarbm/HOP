@@ -1,5 +1,6 @@
 from pathlib import Path
 import pytest
+from conftest import require_symlink
 from hop.discovery import existing_structure
 from hop.layouts import starter
 from hop.models import ValidationError
@@ -25,7 +26,8 @@ def test_existing_choices_follow_layout_and_ignore_invalid_names(tmp_path,kind):
         assert existing_structure(project)['sequences'][-1]['sequence']=='020'
 
 
-def test_custom_padding_and_containment(tmp_path):
+def test_custom_padding_and_containment(tmp_path,can_symlink):
+    require_symlink(can_symlink)
     root=tmp_path/'prod';layout=starter('episodic')
     layout['patterns']['sequence']='episodes/{episode}/sequences/{sequence}'
     layout['patterns']['shot']='episodes/{episode}/sequences/{sequence}/shots/{shot}'

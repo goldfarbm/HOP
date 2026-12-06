@@ -1,5 +1,7 @@
 """Web-level tests for first-run bootstrap, login, lockout, and session revocation."""
+import os
 import re
+import stat
 
 import pytest
 
@@ -38,7 +40,13 @@ def test_setup_creates_admin_secret_and_signs_in(client, config_dir):
     bootstrap(client)
     secret = ConfigRepository(config_dir).directory / 'session_secret.key'
     assert secret.is_file()
-    assert secret.stat().st_mode & 0o777 == 0o600
+    if os.name == 'nt':
+        # Windows chmod only toggles the read-only bit; the 0o600 mode is a
+        # documented no-op there (plan risk list), bounded by the single-user
+        # local model. Attribute equivalent: the secret must not be read-only.
+        assert not secret.stat().st_file_attributes & stat.FILE_ATTRIBUTE_READONLY
+    else:
+        assert secret.stat().st_mode & 0o777 == 0o600
     assert 'Administrator created. You are signed in.' in client.get('/').text
     # The one-time form is gone afterwards.
     assert client.get('/setup').status_code == 404

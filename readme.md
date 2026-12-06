@@ -18,6 +18,8 @@ python3 -m venv .venv
 
 On Ubuntu/WSL, the `python3-venv` package must be present (`sudo apt install python3-venv`); if it is unavailable, create the venv with `python3 -m venv --without-pip` and bootstrap pip with `get-pip.py`.
 
+Dev notes: CI (`.github/workflows/ci.yml`) runs the full suite on ubuntu-latest, macos-latest, and windows-latest with CPython 3.13. Platform-specific tests are capability-gated by live probes in `tests/conftest.py` (symlink creation, shell-interpreter presence), never by platform checks: capability skips are reported in the pytest summary, and a symlink gate firing on a POSIX host fails the run so a broken probe cannot mask regressions.
+
 Open [HOP Administrator](http://127.0.0.1:8765). Keep the server local: this is a local control for a shared workstation, not protection against a hostile local user. Verified-user sign-in (local passwords, lockout, sessions) and role enforcement (Administrator plus per-project Supervisor/Lead/Artist) are implemented. Ctrl+C stops the server. Configuration defaults to `config/state.yaml` beside `src/`, regardless of the launch working directory. The first successful save creates it. Back up the entire configuration folder, including history.
 
 For a separate configuration, use `.venv/bin/hop-admin --config-dir /absolute/config`. Pass the same `--config-dir` to CLI commands; for sourced shell wrappers, `HOP_CONFIG_DIR` also selects it.

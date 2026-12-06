@@ -5,7 +5,7 @@ import os
 import re
 import pytest
 from hop.admin.app import create_app
-from conftest import bootstrap
+from conftest import bootstrap, require_symlink
 from hop.cli import main
 from hop.config_repository import ConfigRepository, AdminService
 from hop.exports import mappings, NEW_GROUPS
@@ -177,7 +177,8 @@ def test_old_layout_defaults_and_configured_width_only(production):
     with pytest.raises(ResolutionError):resolver.resolve(ResolveRequest('demo',sequence='3',shot='4',**parent))
 
 
-def test_optional_dirs_disable_and_symlink_escape(production,tmp_path):
+def test_optional_dirs_disable_and_symlink_escape(production,tmp_path,can_symlink):
+    require_symlink(can_symlink)
     repo,admin,p,resolver,parent=production
     plan=resolver.resolve(ResolveRequest('demo',sequence='2',shot='2',**parent));shot=Path(plan.context['destination'])
     (shot/'hip').rmdir()
@@ -221,7 +222,8 @@ def test_task_subdirectories_provision_and_disabled_shot_exports(production):
     assert not {'RNDR_DIR','GEO_DIR','IMAGE_DIR'} & set(plan.environment.set)
 
 
-def test_task_symlink_escape_is_rejected(production,tmp_path):
+def test_task_symlink_escape_is_rejected(production,tmp_path,can_symlink):
+    require_symlink(can_symlink)
     repo,admin,p,resolver,parent=production
     root=Path(p['root']);asset=root/'objects/chr/chr00004_escape';asset.mkdir()
     outside=tmp_path/'external';outside.mkdir();(asset/'model').symlink_to(outside)

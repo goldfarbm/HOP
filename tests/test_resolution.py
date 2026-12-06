@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 import pytest
 from hop.admin.app import create_app
-from conftest import sign_in
+from conftest import sign_in, require_symlink
 from hop.cli import main
 from hop.config_repository import ConfigRepository, AdminService
 from hop.layouts import starter
@@ -137,7 +137,8 @@ def test_asset_ambiguity_suggestions_and_validation(scene):
     with pytest.raises(ResolutionError): resolver.resolve(ResolveRequest('demo'))
 
 
-def test_symlink_containment(scene, tmp_path):
+def test_symlink_containment(scene, tmp_path, can_symlink):
+    require_symlink(can_symlink)
     repo, admin, project, user, resolver = scene
     base = asset_root(project)
     (base/'mdl/hip').rmdir()
@@ -213,7 +214,8 @@ def test_json_cli_and_shorthand(scene,capsys):
     assert json.loads(capsys.readouterr().out)['error']['code']=='project_not_found'
 
 
-def test_no_destination_and_contained_discovery(scene,tmp_path):
+def test_no_destination_and_contained_discovery(scene,tmp_path,can_symlink):
+    require_symlink(can_symlink)
     repo, admin, project, user, resolver=scene
     empty=asset_root(project).parent/'chr00002_empty';empty.mkdir()
     with pytest.raises(ResolutionError) as error:

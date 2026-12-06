@@ -1,0 +1,33 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  suite:
+    strategy:
+      fail-fast: false
+      matrix:
+        # One interpreter per OS is enough (plan Step 6); the exact versions
+        # are recorded in the Step 7 drill report. Keep in sync with the
+        # declared range in pyproject.toml (>=3.9).
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        python-version: ['3.13']
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Install locked dependencies
+        run: python -m pip install -r requirements-lock.txt
+      - name: Install HOP (editable)
+        run: python -m pip install --no-deps -e .
+      - name: Run suite
+        # Capability-gated tests (symlinks, POSIX shells) skip only when the
+        # environment truly lacks the capability; conftest reports the skip
+        # kinds in the summary and fails the run if a symlink gate fires on
+        # POSIX. Windows skips are legitimate and counted there.
+        run: python -m pytest -q

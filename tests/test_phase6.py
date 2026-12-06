@@ -6,7 +6,7 @@ import re
 import subprocess
 import pytest
 from hop.admin.app import create_app
-from conftest import bootstrap
+from conftest import bootstrap, require_shells, require_symlink
 from hop.cli import main
 from hop.compatibility import check_project
 from hop.config_repository import ConfigRepository, AdminService
@@ -62,6 +62,7 @@ def workflow(tmp_path, request):
 
 
 def test_complete_admin_creation_navigation(workflow, tmp_path):
+    require_shells('bash', 'zsh', 'tcsh')
     repo, root, parent = workflow
     before = repo.path.read_bytes()
     report = check_project(repo, 'demo')
@@ -94,7 +95,8 @@ def test_complete_admin_creation_navigation(workflow, tmp_path):
     assert repo.path.read_bytes() == before
 
 
-def test_audit_mismatches_no_writes(workflow, tmp_path, capsys):
+def test_audit_mismatches_no_writes(workflow, tmp_path, capsys, can_symlink):
+    require_symlink(can_symlink)
     repo, root, parent = workflow
     (root/'logs').rmdir()
     (root/'logs').write_text('keep this file')
@@ -155,7 +157,8 @@ def test_static_legacy_export_comparison():
     assert 'HOUDINICUSTOM_DIR' not in current
 
 
-def test_custom_layout_internal_symlink_and_duplicate_identity(tmp_path):
+def test_custom_layout_internal_symlink_and_duplicate_identity(tmp_path, can_symlink):
+    require_symlink(can_symlink)
     from hop.config_repository import AdminService
     from hop.provisioning import Provisioner, ProvisionRequest
     repo = ConfigRepository(tmp_path/'config')
