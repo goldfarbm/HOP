@@ -1,4 +1,5 @@
 """Validation for literal environment settings (never executable hooks)."""
+import os
 import re
 from .exports import IDENTITY_VARIABLES, default_mappings
 
@@ -17,9 +18,16 @@ def variable_name(name):
 
 
 def shell_reserved(name):
+    # Windows environment variable names are case-insensitive; the reserved and
+    # prefix lists are compared case-insensitively on Windows builds (decision 8).
+    if os.name == 'nt':
+        name = name.upper()
     return name in SHELL_RESERVED or name.startswith(PREFIXES)
 
 
 def literal_reserved(name, layout):
     directories = {r['variable'] for r in default_mappings()} | {r['variable'] for r in layout.get('export_mappings', [])}
+    if os.name == 'nt':
+        name = name.upper()
+        directories = {entry.upper() for entry in directories}
     return shell_reserved(name) or name in IDENTITY_VARIABLES | directories

@@ -35,7 +35,7 @@ def run(argv=None, environment=None):
         resolve.add_argument('--'+field, *({'sequence':['-seq'], 'shot':['-sht']}.get(field, [])), default='', action=UniqueSelector)
     resolve.add_argument('--format', choices=['json'], default='json')
     init = commands.add_parser('init')
-    init.add_argument('shell', choices=['bash','zsh','tcsh'])
+    init.add_argument('shell', choices=['bash','zsh','tcsh','powershell'])
     commands.add_parser('projects')
     check = commands.add_parser('check', help='Read-only layout compatibility audit')
     check.add_argument('project')

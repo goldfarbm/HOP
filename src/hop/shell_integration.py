@@ -1,10 +1,12 @@
 """Pure session transitions and shell-specific, literal command rendering."""
 import base64
 import json
+import os
 from pathlib import Path
 import shlex
 import sys
 from .environment import variable_name, shell_reserved
+from .paths import is_absolute_root
 from .models import ValidationError
 
 STATE_VARIABLE = '_HOP_STATE_V1'
@@ -14,13 +16,34 @@ MAX_STATE = 65536
 def quote(value, shell):
     if '\x00' in value:
         raise ValidationError('Shell values cannot contain NUL.')
+    if shell == 'powershell':
+        # A single-quoted PowerShell string is literal; only ' needs escaping (doubled).
+        return "'" + value.replace("'", "''") + "'"
     if shell == 'tcsh':
         return "'" + value.replace('!', r'\!').replace("'", "'\\''").replace('\n', '\\\n') + "'"
     return shlex.quote(value)
 
 
 def _valid_cwd(value):
-    return isinstance(value, str) and value.startswith('/') and '\x00' not in value
+    if not isinstance(value, str) or '\x00' in value:
+        return False
+    if os.name == 'nt':
+        # os.getcwd() is drive-absolute or UNC on Windows builds.
+        return is_absolute_root(value)
+    return value.startswith('/')
+
+
+def _valid_path_entry(entry):
+    """A PATH component must be absolute and contain no PATH separator.
+
+    POSIX: '/'-absolute without ':'. Windows builds: drive-absolute or UNC
+    (decision 5), without ';' — the ':' of a drive letter is legal in the
+    component. The gate reads os.name at call time (windows_plan Step 4)."""
+    if not isinstance(entry, str) or '\x00' in entry or os.pathsep in entry:
+        return False
+    if os.name == 'nt':
+        return is_absolute_root(entry)
+    return entry.startswith('/')
 
 
 def read_state(environment):
@@ -40,7 +63,7 @@ def read_state(environment):
             if not variable_name(name) or shell_reserved(name) or (value is not None and (not isinstance(value,str) or '\x00' in value)):
                 raise ValueError()
         entry = state['path_entry']
-        if entry is not None and (not isinstance(entry,str) or not entry.startswith('/') or ':' in entry or '\x00' in entry):
+        if entry is not None and not _valid_path_entry(entry):
             raise ValueError()
         cwd = state.get('cwd')
         if cwd is not None and not _valid_cwd(cwd):
@@ -72,17 +95,18 @@ def transition(environment, plan=None, cwd=None):
         if name not in originals:
             originals[name] = environment.get(name)
         assignments[name] = value
-    paths = environment['PATH'].split(':') if 'PATH' in environment else []
+    paths = environment['PATH'].split(os.pathsep) if 'PATH' in environment else []
     if state['path_entry'] in paths:
         paths.remove(state['path_entry'])
     inserted = None
     for entry in reversed(plan['environment'].get('path_prepend', []) if plan else []):
-        if not entry.startswith('/') or ':' in entry or '\x00' in entry:
-            raise ValidationError('The project bin path cannot be represented safely in PATH (check for a colon).')
+        if not _valid_path_entry(entry):
+            raise ValidationError('The project bin path cannot be represented safely in PATH (check for a '
+                                  + ('semicolon' if os.name == 'nt' else 'colon') + '.')
         if entry not in paths:
             paths.insert(0, entry)
             inserted = entry
-    new_path = ':'.join(paths) if paths else None
+    new_path = os.pathsep.join(paths) if paths else None
     if new_path != environment.get('PATH'):
         if new_path is None: unsets.append('PATH')
         else: assignments['PATH'] = new_path
@@ -100,9 +124,35 @@ def transition(environment, plan=None, cwd=None):
 
 
 def render(shell, assignments, unsets, destination=None):
-    if shell not in ('bash','zsh','tcsh'):
+    if shell not in ('bash','zsh','tcsh','powershell'):
         raise ValidationError('Unsupported shell.')
     q = lambda value: quote(value, shell)
+    if shell == 'powershell':
+        # No readonly/export-attribute guard is needed: ${env:NAME} always targets
+        # the process environment. $hopApplied tells the sourcing wrapper whether
+        # the cd gate passed; when it fails, nothing is applied — the same contract
+        # as the bash `builtin cd` gate and the tcsh $status gate.
+        lines = []
+        if destination:
+            lines += ['Set-Location -LiteralPath '+q(destination)+' -ErrorAction SilentlyContinue',
+                      'if ($?) {']
+        for name in unsets:
+            lines.append('Remove-Item -LiteralPath Env:\\' + name + ' -ErrorAction SilentlyContinue')
+        for name,value in assignments.items():
+            # PowerShell's parser normalizes a raw LF inside a string literal to
+            # CRLF, so values travel base64-encoded and are decoded at apply
+            # time — byte-exact for any non-NUL content on 5.1 and pwsh alike.
+            # A destination path containing a newline would corrupt the cd and
+            # fail the gate, applying nothing (fail-safe, like a bad path).
+            if '\x00' in value:
+                raise ValidationError('Shell values cannot contain NUL.')
+            encoded = base64.b64encode(value.encode('utf-8')).decode('ascii')
+            lines.append('${env:'+name+'} = [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String('+q(encoded)+'))')
+        if destination:
+            lines += ['$hopApplied = $true', '}']
+        else:
+            lines.append('$hopApplied = $true')
+        return '\n'.join(lines)+'\n'
     lines = []
     names = sorted(set(assignments) | set(unsets))
     if shell != 'tcsh' and names:
@@ -140,6 +190,35 @@ def render(shell, assignments, unsets, destination=None):
 def initialization(shell):
     """Generate a sourceable script bound to this Python installation."""
     python = str(Path(sys.executable).absolute())
+    if shell=='powershell':
+        # $env:TEMP replaces /usr/bin/mktemp. The result travels in
+        # $global:LASTEXITCODE because PowerShell functions have no bash-style
+        # exit status; an empty transport file (help/inspection paths) means
+        # "nothing to apply" and succeeds, mirroring sourcing an empty file.
+        # The exit code must be read from $LASTEXITCODE: `if (& cmd)` would
+        # test stdout, which is empty by contract (diagnostics go to stderr).
+        return '''# HOP PowerShell session integration; dot-source this file from your $PROFILE.
+function hop {
+    $hopFile = Join-Path $env:TEMP ('hop-shell-' + [guid]::NewGuid().ToString('N') + '.ps1')
+    $hopResult = 1
+    try {
+        & '''+quote(python,'powershell')+''' -m hop.shell_cli --shell powershell --output $hopFile -- @args
+        if ($LASTEXITCODE -eq 0) {
+            $hopApplied = $false
+            if ((Get-Item -LiteralPath $hopFile).Length -gt 0) {
+                . $hopFile
+                if ($hopApplied) { $hopResult = 0 }
+            } else {
+                $hopResult = 0
+            }
+        }
+    }
+    finally {
+        Remove-Item -LiteralPath $hopFile -ErrorAction SilentlyContinue
+        $global:LASTEXITCODE = $hopResult
+    }
+}
+'''
     if shell=='tcsh':
         driver = str(Path(__file__).parent/'shell'/'driver.tcsh')
         # The driver takes its interpreter as argv[1], then the user's arguments.

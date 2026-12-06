@@ -160,7 +160,9 @@ def test_pure_transition_restores_absent_and_empty_path():
         active.update(updates)
         assert active==initial
     with pytest.raises(ValidationError):transition({STATE_VARIABLE:'bad'})
-    bad=deepcopy(plan);bad['environment']['path_prepend']=['/bad:path/bin']
+    # The invalid entry carries the build's PATH separator (windows_plan Step 4:
+    # ':' is a legal character in a drive-absolute Windows PATH entry).
+    bad=deepcopy(plan);bad['environment']['path_prepend']=['/bad'+os.pathsep+'path/bin']
     with pytest.raises(ValidationError):transition({},bad)
 
 

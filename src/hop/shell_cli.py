@@ -12,7 +12,7 @@ READ_ONLY = {'check','resolve','projects','assets','episodes','sequences','shots
 
 def main(argv=None):
     parser = argparse.ArgumentParser()
-    parser.add_argument('--shell', required=True, choices=['bash','zsh','tcsh'])
+    parser.add_argument('--shell', required=True, choices=['bash','zsh','tcsh','powershell'])
     parser.add_argument('--output', required=True, type=Path)
     parser.add_argument('arguments', nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
@@ -41,7 +41,12 @@ def main(argv=None):
         restore_cwd = read_state(dict(os.environ))['cwd'] if plan is None else None
         assignments,unsets=transition(dict(os.environ),plan,cwd=None if plan is None else os.getcwd())
         script=render(args.shell, assignments, unsets, plan['context']['destination'] if plan else restore_cwd)
-        args.output.write_text(script)
+        if os.name=='nt':
+            # utf-8-sig: Windows PowerShell 5.1 reads BOM-less .ps1 as ANSI; pwsh 7
+            # accepts the BOM. POSIX builds keep the platform default encoding.
+            args.output.write_text(script,encoding='utf-8-sig')
+        else:
+            args.output.write_text(script)
         if plan:
             for diagnostic in plan['diagnostics']:
                 print('HOP: '+diagnostic['message']+(' '+diagnostic['path'] if 'path' in diagnostic else ''),file=sys.stderr)
