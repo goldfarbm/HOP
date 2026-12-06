@@ -18,3 +18,11 @@ appdata/
 
 # Legacy reference material (not part of the repository)
 legacy_reference/
+
+# Home-directory spill: on this dev box HOME points at the checkout, so per-app
+# data lands here (ssh keys written by ssh-keygen, Chrome user-data, rustup,
+# AppData-shaped caches). Never commit any of it.
+.ssh/
+Google/
+Microsoft/
+.rustup/
